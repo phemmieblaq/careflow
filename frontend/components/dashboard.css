@@ -1,0 +1,470 @@
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("/hca/source-sans-3-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+.hca-dashboard {
+  background: #fafafa;
+  color: #606060;
+  font:
+    400 14px/21px "Source Sans 3",
+    sans-serif;
+  min-height: 100vh;
+  overflow-wrap: anywhere;
+}
+.hca-dashboard button {
+  cursor: pointer;
+}
+.hca-dashboard button:hover {
+  filter: brightness(0.94);
+  text-decoration: underline;
+}
+.hca-navigation button {
+  padding: 4px 6px;
+  color: #858585;
+  border-bottom: 1px solid transparent;
+}
+.hca-navigation [aria-current] {
+  color: #292929;
+  border-color: #1473b8;
+}
+.hca-primary,
+.hca-secondary {
+  border-radius: 12px;
+  border: 1px solid #1266a3;
+  background: #badef7;
+  color: #1266a3;
+  padding: 8px 15px;
+  font-size: 16px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.hca-primary {
+  background: #1266a3;
+  color: white;
+  border-color: #742aa2;
+}
+.hca-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+  background: white;
+  border: 1px solid #f7f7f7;
+  border-radius: 12px;
+  min-height: 132px;
+  font-size: 16px;
+  text-align: left;
+}
+.hca-metric strong {
+  font-size: 36px;
+  line-height: 43px;
+  color: #292929;
+}
+.hca-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 808fr) minmax(320px, 368fr);
+  gap: 36px;
+  align-items: start;
+}
+.hca-patients table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  color: #545454;
+}
+.hca-patients th {
+  background: #fcfcfc;
+  height: 44px;
+  font-weight: 400;
+  color: #606060;
+}
+.hca-patients th:first-child {
+  border-top-left-radius: 24px;
+}
+.hca-patients th:last-child {
+  border-top-right-radius: 24px;
+}
+.hca-patients :is(td, th) {
+  border-bottom: 1px solid #f0f0f0;
+}
+.hca-patients td {
+  height: 56px;
+}
+.hca-patients :is(th, td):first-child {
+  width: 42%;
+  padding-left: 24px;
+}
+.hca-patients :is(th, td):nth-child(2) {
+  width: 20%;
+  text-align: center;
+}
+.hca-patients :is(th, td):nth-child(3) {
+  padding-left: 18px;
+}
+.hca-patients :is(th, td):last-child {
+  text-align: center;
+  width: 20%;
+}
+.hca-patients td:first-child {
+  font-size: 16px;
+}
+.hca-patients b {
+  margin-right: 20px;
+  font-weight: 600;
+  color: #0c0c0c;
+}
+.hca-status {
+  border-radius: 20px;
+  padding: 3px 8px;
+  background: #f0f0f0;
+}
+.hca-status[data-tone="urgent"] {
+  background: #fce8e8;
+  color: #a40a0d;
+}
+.hca-status[data-tone="waiting"] {
+  background: #fcefd6;
+  color: #764f0f;
+}
+.hca-queue article {
+  padding: 6px 76px 6px 6px;
+  position: relative;
+  background: #fcfcfc;
+  border-radius: 12px;
+  min-height: 129px;
+}
+.hca-queue article + article {
+  margin-top: 12px;
+}
+.hca-queue article p {
+  color: #858585;
+  line-height: 24px;
+}
+.hca-queue article button {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #f1eeff;
+  color: #1473b8;
+  padding: 6px 10px;
+  border-radius: 12px;
+}
+.hca-modal {
+  margin: auto;
+  padding: 24px;
+  border-radius: 16px;
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font:
+    16px/1.5 "Source Sans 3",
+    sans-serif;
+  background: white;
+  color: #292929;
+}
+.hca-modal::backdrop {
+  background: #10182866;
+}
+.hca-modal :is(select, textarea, input) {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #aeaeae;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.hca-modal button {
+  margin: 16px 12px 0 0;
+  cursor: pointer;
+  color: #1266a3;
+}
+@media (max-width: 1023px) {
+  .hca-columns {
+    grid-template-columns: 100%;
+    gap: 20px;
+  }
+}
+@media (max-width: 540px) {
+  .hca-primary,
+  .hca-secondary {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .hca-navigation button {
+    padding-inline: 2px;
+  }
+  .hca-metric {
+    padding: 10px;
+  }
+}
+@media (min-width: 1280px) {
+  .hca-columns {
+    padding-right: 4px;
+  }
+  .hca-columns section {
+    min-height: 430px;
+  }
+}
+@container patients (max-width: 610px) {
+  .hca-patients table {
+    min-width: 0;
+    display: block;
+  }
+  .hca-patients thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .hca-patients tbody {
+    display: block;
+  }
+  .hca-patients tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+    align-items: center;
+    gap: 8px;
+    padding: 14px 4px;
+    border-bottom: 1px solid #eaecf0;
+  }
+  .hca-patients tbody tr td:nth-child(n) {
+    border: 0;
+    height: auto;
+    width: auto;
+    padding: 0;
+    text-align: left;
+  }
+  .hca-patients tbody td:nth-child(2)::before {
+    content: "NEWS 2 · ";
+  }
+  .hca-patients tbody td:nth-child(3)::before {
+    content: "Last observation ";
+    display: block;
+    font-size: 12px;
+  }
+  .hca-patients tbody tr td:nth-child(even) {
+    text-align: right;
+  }
+}
+
+.hca-dashboard main {
+  max-width: 1600px;
+  width: 100%;
+  margin-inline: auto;
+}
+.hca-header {
+  padding-inline: max(16px, calc((100% - 1536px) / 2));
+  @media (min-width: 1024px) {
+    padding-inline: max(32px, calc((100% - 1536px) / 2));
+  }
+}
+.hca-toolbar,
+.hca-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hca-toolbar {
+  margin: 7px 0 28px;
+  min-height: 56px;
+}
+.hca-actions {
+  gap: clamp(12px, 2.5vw, 32px);
+}
+.hca-patients {
+  container: patients / inline-size;
+}
+.hca-status {
+  display: inline-block;
+  max-width: 100%;
+  text-align: center;
+}
+.hca-queue {
+  min-width: 0;
+}
+.hca-modal button {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+.hca-modal button[type="submit"] {
+  background: #1266a3;
+  color: white;
+  border-radius: 10px;
+  padding-inline: 16px;
+}
+.hca-modal textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+body:has(.hca-modal[open]) {
+  overflow: hidden;
+}
+:is(.hca-dashboard, .hca-modal) :focus-visible {
+  outline: 2px solid #1266a3;
+  outline-offset: 2px;
+}
+@container patients (max-width:610px) {
+  .hca-patients tbody td:first-child b {
+    display: block;
+    font-size: 14px;
+  }
+  .hca-patients tbody td:nth-child(2) {
+    font-weight: 600;
+  }
+  .hca-patients tbody td:nth-child(3)::before {
+    color: #606060;
+  }
+  .hca-patients tbody tr:last-child {
+    border: 0;
+    padding-bottom: 0;
+  }
+}
+@container patients (max-width:480px) {
+  .hca-filters,
+  .hca-patients label {
+    width: 100%;
+  }
+  .hca-filters button {
+    flex: auto;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 1023px), (pointer: coarse) {
+  .hca-navigation button,
+  .hca-header button,
+  .hca-queue article button,
+  .hca-filters button,
+  .hca-patients label {
+    min-height: 44px;
+  }
+  .hca-navigation button {
+    color: #606060;
+  }
+  .hca-navigation [aria-current] {
+    color: #1266a3;
+    border-bottom-width: 2px;
+  }
+  .hca-queue article {
+    padding-block: 12px;
+  }
+  .hca-queue article p {
+    color: #606060;
+  }
+}
+@media (max-width: 839px) {
+  .hca-toolbar {
+    flex-direction: column;
+    margin: 0 0 18px;
+  }
+  .hca-navigation,
+  .hca-actions {
+    width: 100%;
+    gap: 8px;
+  }
+  .hca-navigation {
+    border-bottom: 1px solid #e8e8e8;
+  }
+  .hca-navigation button {
+    flex: auto;
+    padding-inline: 0;
+  }
+  .hca-actions button {
+    flex: 1;
+    padding-inline: 6px;
+    align-self: stretch;
+  }
+  .hca-metric {
+    min-height: 112px;
+    padding: 12px;
+    font-size: 15px;
+  }
+  .hca-metric strong {
+    font-size: 30px;
+    line-height: 36px;
+  }
+}
+@media (max-width: 639px) {
+  .hca-header {
+    padding-block: 4px;
+    gap: 0;
+  }
+  .hca-account {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .hca-account button {
+    margin-left: auto;
+    font-size: 14px;
+  }
+  .hca-metric {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    min-height: 94px;
+    gap: 4px;
+  }
+  .hca-metric span {
+    grid-column: 1 / -1;
+  }
+  .hca-metric img {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .hca-metric strong {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .hca-modal {
+    padding: 16px;
+  }
+  .hca-queue article {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+  }
+  .hca-queue article button {
+    position: static;
+    transform: none;
+    order: 1;
+    margin-top: 8px;
+  }
+  .hca-actions img {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 359px) {
+  .hca-dashboard main,
+  .hca-header {
+    padding-inline: 10px;
+  }
+  .hca-actions {
+    flex-direction: column;
+  }
+  .hca-navigation {
+    gap: 2px;
+    font-size: 13px;
+  }
+  .hca-metric {
+    padding: 8px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 480px) {
+  .hca-modal {
+    padding: 12px 16px;
+  }
+  .hca-modal button {
+    margin-top: 4px;
+  }
+}

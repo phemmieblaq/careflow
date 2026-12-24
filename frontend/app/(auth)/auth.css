@@ -1,0 +1,435 @@
+@font-face {
+  font-family: "CareFlow Sans";
+  src: url("/hca/source-sans-3-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+.cf-auth {
+  --navy: #082b45;
+  --blue: #1266a3;
+  --teal: #08796f;
+  display: grid;
+  grid-template-columns: 48% 52%;
+  background: white;
+  color: var(--navy);
+  font:
+    16px/1.4 "CareFlow Sans",
+    sans-serif;
+  min-height: 100dvh;
+}
+.cf-visual {
+  isolation: isolate;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  min-height: 520px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  padding: clamp(28px, 4vw, 72px);
+  color: white;
+  background:
+    radial-gradient(ellipse at 40% 45%, #104e77, transparent 62%),
+    linear-gradient(154deg, #061e37, var(--navy) 62%, #064454);
+}
+.cf-visual:before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(#9feafa40 0.85px, transparent 1px) 0 0/22px 22px;
+  mask-image: linear-gradient(
+    160deg,
+    transparent,
+    #000 30%,
+    #000 62%,
+    transparent
+  );
+}
+.cf-brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 29px;
+  letter-spacing: -1px;
+  font-weight: 700;
+}
+.cf-caption h2 {
+  font-size: clamp(32px, 3.4vw, 62px);
+  letter-spacing: -0.04em;
+  font-weight: 650;
+  line-height: 1.15;
+}
+.cf-caption p {
+  font-size: clamp(16px, 1.35vw, 21px);
+  color: #c2e3ed;
+  margin-top: 6px;
+}
+.heart-display {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-height: 0;
+  --size: min(40vw, 56dvh);
+  margin-bottom: 22px;
+}
+.heart-stage,
+.heart-orbit {
+  width: var(--size);
+  height: var(--size);
+  position: absolute;
+}
+.heart-stage[tabindex] {
+  touch-action: pan-y;
+  cursor: grab;
+}
+.heart-stage:active {
+  cursor: grabbing;
+}
+.heart-stage canvas {
+  filter: drop-shadow(0 0 14px #23d5ef50);
+}
+.heart-orbit {
+  border-radius: 50%;
+  border: 1px solid #75fff62e;
+  box-shadow: inset 0 0 48px #00dfcb0a;
+  background: radial-gradient(#10bbd72e, transparent 68%);
+  pointer-events: none;
+}
+.heart-orbit:after,
+.heart-orbit:before {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  inset: 7%;
+  border: 1px dashed #7ff4fe35;
+}
+.heart-orbit:after {
+  inset: -8%;
+  border: 1px solid #9dd7ff15;
+}
+.heart-orbit i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #75fff4;
+  box-shadow: 0 0 12px #33f5ed;
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%);
+}
+.heart-orbit i:nth-child(2) {
+  left: 85.35%;
+  top: 14.65%;
+}
+.heart-orbit i:nth-child(3) {
+  left: 80.4%;
+  top: 80.4%;
+  width: 4px;
+  height: 4px;
+}
+.heart-controls {
+  position: absolute;
+  right: 0;
+  bottom: calc(-1 * clamp(28px, 4vw, 72px) - 52px);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 5px;
+  align-items: center;
+  color: #cbebf3;
+  font-size: 13px;
+}
+.heart-controls button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #ffffff60;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.heart-controls button:hover {
+  background: #ffffff20;
+}
+.pulse-trace {
+  position: absolute;
+  width: 130%;
+  bottom: 0;
+  height: min(8vh, 80px);
+  z-index: -1;
+  color: #4dfbe1;
+  filter: drop-shadow(0 0 4px #1ed2b4);
+}
+.heart-display[data-motion="true"] .pulse-trace use {
+  animation: cf-trace 3.6s linear infinite;
+}
+@keyframes cf-trace {
+  to {
+    stroke-dashoffset: -845;
+  }
+}
+.cf-content {
+  padding: 36px clamp(24px, 5vw, 108px);
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.cf-form {
+  width: min(100%, 454px);
+  min-width: 0;
+}
+.cf-form header {
+  margin-bottom: 24px;
+}
+.cf-form h1 {
+  font-size: clamp(32px, 3.1vw, 46px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  margin: 12px 0 8px;
+}
+.cf-form header > p:last-child,
+.cf-switch {
+  color: #50647a;
+  font-size: 17px;
+}
+.cf-kicker {
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+  color: var(--teal);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.cf-kicker:before {
+  content: "";
+  height: 2px;
+  width: 24px;
+  background: currentColor;
+}
+.cf-form form,
+.cf-form fieldset,
+.cf-pair {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+}
+.cf-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cf-form label {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.cf-form :is(input:not([type="checkbox"]), select) {
+  font-size: 16px;
+  width: 100%;
+  height: 46px;
+  background: #fbfdff;
+  border: 1px solid #c8d5df;
+  border-radius: 10px;
+  padding-inline-start: 14px;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.cf-form :is(input:not([type="checkbox"]), select):focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #1473b81f;
+  background: white;
+}
+.cf-form input::placeholder {
+  color: #697d8f;
+}
+.cf-auth :focus-visible {
+  outline: 3px solid #1990e6;
+  outline-offset: 3px;
+}
+.cf-auth button,
+.cf-form select {
+  cursor: pointer;
+}
+.cf-submit {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 11px;
+  background: var(--blue);
+  color: white;
+  font-size: 17px;
+  font-weight: 600;
+  box-shadow: 0 5px 14px #1266a32b;
+  transition: background 0.2s;
+}
+.cf-submit:hover {
+  background: #0a5389;
+}
+.cf-submit svg {
+  transition: transform 0.2s;
+}
+.cf-submit:hover svg {
+  transform: translateX(4px);
+}
+.cf-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.cf-switch {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #e2ebf1;
+  text-align: center;
+  font-size: 16px;
+}
+.cf-switch a {
+  color: var(--blue);
+  font-weight: 650;
+}
+.cf-switch a:hover {
+  text-decoration: underline;
+}
+.cf-form .cf-remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.cf-remember input {
+  accent-color: var(--blue);
+  width: 18px;
+  height: 18px;
+}
+.cf-note {
+  font-size: 14px;
+  color: #40576d;
+  background: #f0f7fa;
+  border-radius: 8px;
+  padding: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cf-form > header,
+  .cf-form > form {
+    animation: cf-enter 0.35s ease-out;
+  }
+  @keyframes cf-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+@media (max-height: 740px) and (min-width: 801px) {
+  .cf-form form,
+  .cf-pair {
+    gap: 10px;
+  }
+  .cf-content {
+    padding-block: 20px;
+  }
+  .cf-form header {
+    margin-bottom: 14px;
+  }
+  .cf-switch {
+    padding-top: 12px;
+    margin-top: 14px;
+  }
+  .heart-display {
+    --size: min(36vw, 49dvh);
+  }
+}
+@media (max-width: 1040px) {
+  .heart-controls span {
+    display: none;
+  }
+  .cf-caption p {
+    max-width: 230px;
+  }
+}
+@media (max-width: 800px) {
+  .cf-auth {
+    grid-template-columns: 100%;
+    grid-template-rows: auto 1fr;
+  }
+  .cf-visual {
+    height: clamp(144px, 24vw, 190px);
+    min-height: 0;
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 6vw;
+  }
+  .cf-brand {
+    font-size: 24px;
+    gap: 8px;
+  }
+  .cf-brand svg {
+    width: 30px;
+  }
+  .cf-caption {
+    display: none;
+  }
+  .heart-display {
+    --size: clamp(134px, 23vw, 180px);
+    width: var(--size);
+    margin: 0 20px 0 0;
+  }
+  .heart-controls {
+    bottom: 6px;
+    right: -34px;
+  }
+  .heart-controls button {
+    background: #082b45a1;
+  }
+  .pulse-trace {
+    width: 100vw;
+    height: 38px;
+    right: -22%;
+    bottom: 5px;
+  }
+  .cf-content {
+    padding: 30px 22px;
+    align-items: start;
+  }
+  .cf-form header {
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 470px) {
+  .cf-pair {
+    grid-template-columns: 1fr;
+  }
+  .cf-content {
+    padding: 24px 18px;
+  }
+  .cf-form h1 {
+    font-size: 31px;
+  }
+  .cf-brand {
+    font-size: 21px;
+  }
+  .heart-display {
+    --size: 122px;
+  }
+  .cf-visual {
+    padding: 0 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-auth * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
