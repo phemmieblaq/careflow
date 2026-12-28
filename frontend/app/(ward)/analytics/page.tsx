@@ -34,8 +34,14 @@ export default function Analytics() {
   const pending = sent.filter(
     (n) => n.to === actorId && (!n.read || n.read > hi),
   ).length;
-  const response = escalations.flatMap((c) =>
-    c.events[1]?.at <= hi ? [c.events[1].at - c.events[0].at] : [],
+  const response = escalations.flatMap((c) => {
+    const ack = c.events.find(
+      (e) => e.stage === "Acknowledged" && !e.trigger && e.at <= hi,
+    );
+    return ack ? [ack.at - c.events[0].at] : [];
+  });
+  const alerts = cases.flatMap((c) =>
+    c.events.filter((e) => inside(e.at) && e.trigger),
   );
   const minutes = response.length
     ? Math.round(response.reduce((a, b) => a + b, 0) / response.length / 60000)
@@ -47,7 +53,7 @@ export default function Analytics() {
     ["Observations", observations.length],
     ["Patient coverage", coverage],
     ["Cases opened", escalations.length],
-    ["Mean time to acknowledge", minutes === null ? "—" : minutes + " min"],
+    ["Mean first acknowledgement", minutes === null ? "—" : minutes + " min"],
     ["Incoming notes unread at end", pending],
     ["Handovers", sent.length],
   ];
@@ -76,11 +82,11 @@ export default function Analytics() {
     .map((s) => [s, scores.filter((n) => n === s).length]);
   function download() {
     const rows = [
-      ["Synthetic ward report", stamp(lo), stamp(hi)],
+      ["Ward report", stamp(lo), stamp(hi)],
       ...summary,
       ["Interval start", "Observations", "Escalations", "Handovers"],
       ...bins.map((b) => [stamp(b.at), ...b.values]),
-      ["Demo NEWS2", "Records"],
+      ["NEWS2", "Records"],
       ...distribution,
     ];
     const url = URL.createObjectURL(
@@ -95,7 +101,7 @@ export default function Analytics() {
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = "careflow-demo-report.csv";
+    link.download = "careflow-report.csv";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -104,7 +110,7 @@ export default function Analytics() {
       <div className="spread">
         <div>
           <h1>Ward analytics</h1>
-          <p>{ward} · Assigned patients and your handovers</p>
+          <p>{ward} · Ward patients and your handovers</p>
         </div>
         <button className="text-action" disabled={hi <= lo} onClick={download}>
           Download CSV
@@ -180,7 +186,7 @@ export default function Analytics() {
             <section className="panel">
               <h2>NEWS2 distribution</h2>
               <p className="caption">
-                Demo scores · {observations.length - scores.length} unscored
+                Recorded scores · {observations.length - scores.length} unscored
               </p>
               {distribution.map(([s, n]) => (
                 <div className="distribution" key={s}>
@@ -197,20 +203,33 @@ export default function Analytics() {
             </section>
           </div>
           <section className="panel stack">
+            <h2>Escalation response</h2>
+            <p>
+              {alerts.filter((e) => e.trigger === "critical").length} emergency
+              triggers · {alerts.filter((e) => e.trigger === "high").length}{" "}
+              urgent triggers ·{" "}
+              {alerts.filter((e) => e.trigger === "medium").length}{" "}
+              single-parameter triggers below 5
+            </p>
+            <p>
+              {escalations.length - response.length} cases opened in this period
+              without a first acknowledgement by its end. Repeat triggers are
+              counted separately.
+            </p>
             <h2>Shift summary</h2>
             <small>
               Local summary of recorded events · {stamp(lo)} to {stamp(hi)}
             </small>
             <p>
               {observations.length} observations were recorded for {covered} of{" "}
-              {patients.length} assigned patients. {escalations.length} cases
-              opened during this period and {response.length} of those were
+              {patients.length} ward patients. {escalations.length} cases opened
+              during this period and {response.length} of those were
               acknowledged by the end. {sent.length} handovers involved you,
               with {pending} incoming notes still unread at the end.
             </p>
             <small>
-              Coverage counts patients with at least one observation. No
-              schedule is configured to measure completion against due times.
+              Coverage counts patients with at least one observation. See
+              Escalations for current monitoring prompts.
             </small>
           </section>
         </>

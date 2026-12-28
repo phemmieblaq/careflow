@@ -19,9 +19,15 @@ export default function HandoverQueue({
     <aside className="hca-queue bg-white rounded-3xl p-4">
       <h2 className="flex gap-1.5 items-center text-black mb-4">
         Handover queue{" "}
-        <span className="rounded-full min-w-5 text-center bg-[#f7050a] text-white">
-          {pendingCount}
-        </span>
+        {pendingCount > 0 && (
+          <span
+            title="Unread handovers"
+            className="rounded-full min-w-5 text-center bg-[#f7050a] text-white"
+          >
+            {pendingCount}
+            <span className="sr-only"> unread</span>
+          </span>
+        )}
       </h2>
       {handovers.map((h) => (
         <article key={h.id}>

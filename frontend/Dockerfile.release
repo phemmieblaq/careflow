@@ -1,0 +1,36 @@
+FROM node:24-alpine AS runtime_node
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY . .
+RUN npm run build
+
+# Next traces Sharp for the builder architecture. For a cross-build, replace
+# its native packages with the target binaries from the same lockfile.
+ARG TARGETARCH
+ARG BUILDARCH
+RUN if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
+      set -eu; \
+      cpu="$TARGETARCH"; if [ "$cpu" = amd64 ]; then cpu=x64; fi; \
+      npm ci --ignore-scripts --omit=dev --os=linux --cpu="$cpu" --libc=musl; \
+      test -d "node_modules/@img/sharp-linuxmusl-$cpu"; \
+      test -d "node_modules/@img/sharp-libvips-linuxmusl-$cpu"; \
+      mv .next/standalone/node_modules/@img /tmp/build-img; \
+      cp -R node_modules/@img .next/standalone/node_modules/; \
+    fi
+
+# Keep npm, Corepack and Yarn in the build stage only.
+FROM alpine:3.25
+RUN apk --no-cache upgrade && apk --no-cache add libstdc++ ca-certificates \
+    && addgroup -g 1000 node && adduser -D -u 1000 -G node node
+COPY --from=runtime_node /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+USER node
+EXPOSE 3000
+CMD ["node","server.js"]

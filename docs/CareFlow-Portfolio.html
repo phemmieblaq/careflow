@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareFlow | Engineering case study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eaf1f6;color:#102b49;font:16px/1.52 system-ui,sans-serif}
+main{max-width:940px;margin:auto}section{background:white;padding:5%;margin:20px 0}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+small,header,footer{font:700 12px/1.6 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:#006c68}
+.hero{background:#092448;color:white;padding:5%;margin:26px 0;border-radius:20px}
+.hero small{color:#64e2d3}svg{width:28%;float:right;margin-top:12px}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(42px,7vw,76px);letter-spacing:-.06em;line-height:1.15}
+h2{font-size:29px;line-height:1.18;letter-spacing:-.035em;margin-top:24px}h3{font-size:18px}
+.hero p{max-width:580px;margin:12px 0 0;color:#deedff;font-size:18px}
+.grid,.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
+article{border-top:2px solid #12857f;padding:12px 0}strong{display:block;font-size:32px;color:#124eac;letter-spacing:-.04em}
+.flow div{position:relative;background:#eaf3ff;padding:16px;border-radius:10px;font-size:14px}
+.flow div+div:before{content:"→";position:absolute;left:-16px;color:#155ab4;font-weight:bold}
+.flow b{display:block;font-size:17px}button{border:1px solid #a6bad4;background:white;color:#123a72;padding:10px 14px;border-radius:24px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#114eab;border-color:#114eab}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+aside{background:#e4f7f4;padding:18px;border-left:4px solid #018079;margin:20px 0}
+footer{border-top:1px solid #cad9e4;padding-top:12px;margin-top:26px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:18px 0}
+th,td{text-align:right;padding:9px 4px;border-bottom:1px solid #dce6ef}th:first-child,td:first-child{text-align:left}
+a{color:#1451a3}code{font-size:.88em;overflow-wrap:anywhere}li{margin-bottom:10px}
+@media screen and (max-width:640px){section{margin:0 0 10px;padding:6%}.grid,.flow{grid-template-columns:1fr}.flow div+div:before{content:"↓";left:50%;top:-20px}table{font-size:13px}svg{width:22%}.hero p{font-size:16px}}
+@page{size:A4;margin:13mm}
+@media print{body{background:white;font-size:12.5px;line-height:1.4;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{margin:0;padding:0}section+section{break-before:page}nav,.online{display:none}h1{font-size:60px}h2{font-size:24px}.hero p{font-size:16px}.hero{margin:20px 0}article{padding:6px 0}.grid,.flow,aside,.hero,table{margin:13px 0}h2{margin-top:16px}.flow div,aside{padding:12px}footer{margin-top:16px}}
+</style>
+<main><section>
+<header>Engineering case study <span>01 / 02 &nbsp; · &nbsp; System design</span></header>
+<div class="hero">
+<svg viewBox="0 0 210 72" aria-hidden="true"><path d="M0 39H50L62 24 80 63 104 6 122 49 134 39H205" fill="none" stroke="#56e1ce" stroke-width="5" stroke-linejoin="round"/></svg>
+<small>DevOps / Full stack</small><h1>CareFlow</h1>
+<p>How do you release a ward coordination app and prove that staff can still reach it, handovers persist and a bad change is reversible?</p></div>
+<p>Healthcare assistants record observations and send handovers to nurses. Nurses review notes and manage escalations. I used these workflows to test the application under load and built separate environments to rehearse deployment and recovery with synthetic data.</p>
+<div class="grid">
+<article><small>Workload</small><strong>2,269</strong>API requests in 60 seconds</article>
+<article><small>Reliability</small><strong>0 failed</strong>requests in that run</article>
+<article><small>Recovery</small><strong>2.1 s</strong>local restore rehearsal</article>
+</div>
+<h2>How a request reaches the ward</h2>
+<nav aria-label="Architecture view"><button aria-pressed="true">Request</button><button aria-pressed="false">Deployment</button><button aria-pressed="false">Recovery</button></nav>
+<div id="model" aria-live="polite">
+<div class="flow"><div><b>Next.js</b>Staff browser reaches the web service</div><div><b>Express API</b>Checks access and ward scope</div><div><b>PostgreSQL 18</b>Stores notes and review state</div></div>
+<p>In private K3s staging, NGINX terminates HTTPS. Network policies allow the API to reach PostgreSQL and block a direct connection from the frontend.</p></div>
+<h2>How releases reach Kubernetes</h2>
+<p>GitHub Actions defines checks for TypeScript, browser journeys, database migrations, Trivy scans and rollback. The local GitOps lab uses a separate delivery path.</p>
+<div class="flow"><div><b>Local Git</b>Helm chart and desired replicas</div><div><b>Argo CD</b>Compares Git with cluster state</div><div><b>K3s</b>Runs web, API and database pods</div></div>
+<aside><b>Design decision</b> &nbsp; Separate storage keeps GitOps experiments away from staging. A Git revert can restore the replica count while leaving the database untouched. Data recovery requires a separate backup and restore procedure.</aside>
+<footer>CareFlow <span>Local lab · Synthetic data · 27 Dec 2026</span></footer>
+</section><section>
+<header>CareFlow <span>02 / 02 &nbsp; · &nbsp; Verification</span></header>
+<h2>What happened under load?</h2>
+<p>Thirty virtual users ran a mixed ward workflow for one minute against the local Docker API and a temporary, memory-backed PostgreSQL database. The run averaged 37.82 requests per second. Login setup was excluded.</p>
+<table><thead><tr><th>Operation</th><th>Requests</th><th>p95 (ms)</th><th>p99 (ms)</th></tr></thead><tbody>
+<tr><td>Read ward</td><td>1,804</td><td>10.8</td><td>135.0</td></tr>
+<tr><td>Send handover</td><td>233</td><td>35.9</td><td>94.7</td></tr>
+<tr><td>Review note</td><td>232</td><td>4.0</td><td>9.5</td></tr></tbody></table>
+<p>All 233 submissions persisted. One note remained pending at shutdown. The slowest 1% of ward reads took around 135 ms or longer. I would investigate that latency with a longer run using persistent storage before estimating capacity.</p>
+<p class="online"><a href="CareFlow-Load-Test.html">Compare the three k6 profiles</a></p>
+<h2>Three demonstrations for a technical interview</h2>
+<article><small>01 &nbsp; / &nbsp; Configuration drift</small><h3>Why did Kubernetes undo a manual scale-up?</h3>
+<p>Argo CD restored the single replica declared in Git. Committing two replicas then produced two ready pods. Reverting that commit returned the application to one replica, synced and healthy.</p><code>ops/gitops/lab drill</code></article>
+<article><small>02 &nbsp; / &nbsp; Observability</small><h3>Can we see the release working?</h3>
+<p>Prometheus collects metrics. Grafana displays them alongside logs collected by Alloy and stored in Loki. The monitoring check passed 12 dashboard queries, with four targets up and three services reachable.</p><code>ops/monitor check</code></article>
+<article><small>03 &nbsp; / &nbsp; Recovery</small><h3>Can the backup actually be restored?</h3>
+<p>A 62,640-byte local dump was restored into a scratch database. Counts matched for patients, handovers, users and wards. The 2.1 seconds includes creation and cleanup. Larger datasets and row-level integrity need further testing.</p><code>ops/ctl restore-test</code></article>
+<aside><b>Deployment boundary</b> &nbsp; This demonstration runs locally. Public hosting, trusted public TLS, off-site recovery and clinical assurance remain open. The measured results apply only to this lab.</aside>
+<footer>CareFlow <span>Engineering portfolio · 27 Dec 2026</span></footer>
+</section></main>
+<script>
+const model=document.querySelector('#model'), heading=document.querySelector('h2')
+const views=[[heading.textContent,model.innerHTML],['How a replica change reaches K3s',document.querySelectorAll('.flow')[1].outerHTML+'<p>The lab publishes a Git bundle to a cluster-only mirror. Argo CD reads main and reconciles the workload. The drill checks the revision, ready replicas, login endpoint and API database health.</p>'],['How a backup is checked','<div class="flow"><div><b>Release DB</b>Pause writes for a stable comparison</div><div><b>pg_dump</b>Save a local archive</div><div><b>pg_restore</b>Load an isolated scratch database</div></div><p>The application role reads four table counts in both databases. The script removes the scratch database after comparison.</p>']]
+const buttons=document.querySelectorAll('button')
+buttons.forEach((button,i)=>button.onclick=()=>{buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));heading.textContent=views[i][0];model.innerHTML=views[i][1]})
+let previous
+onbeforeprint=()=>{previous=document.querySelector('[aria-pressed=true]');buttons[0].click()}
+onafterprint=()=>previous?.click()
+</script></html>

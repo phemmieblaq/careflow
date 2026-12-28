@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+mode=${1:-all}
+case "$mode" in
+  all|images|source|secrets|self-test) ;;
+  *) echo "Usage: ops/security/scan [all|images|source|secrets|self-test] [release-tag]" >&2; exit 2;;
+esac
+# Trivy 0.74.0. Mount only the disposable snapshot and scanner cache.
+scanner=aquasec/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969
+mkdir -p ops/.state
+work=$(mktemp -d "$PWD/ops/.state/scan.XXXXXXXX")
+trap 'node -e "require(\"node:fs\").rmSync(process.argv[1],{recursive:true,force:true})" "$work"' EXIT
+mkdir "$work/src"
+trivy() {
+  docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+    -v careflow-trivy:/root/.cache/trivy -v "$work:/scan:ro" "$scanner" "$@"
+}
+opts=(--no-progress --format json --skip-version-check --disable-telemetry)
+failed=0
+if [[ $mode == self-test ]]; then
+  openssl genrsa -out "$work/src/synthetic.pem" 2048 2>/dev/null
+  trivy fs "${opts[@]}" --scanners secret /scan/src |
+    node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!r.Results?.some(t=>t.Secrets?.length))throw Error("Synthetic key missed");console.log("Synthetic key detected")'
+  exit
+fi
+if [[ $mode != images ]]; then
+  git ls-files -z --cached --others --exclude-standard |
+    node -e '
+      const fs=require("node:fs"),path=require("node:path");
+      for (const file of fs.readFileSync(0,"utf8").split("\0")) {
+        if (!file || !fs.lstatSync(file,{throwIfNoEntry:false})?.isFile()) continue;
+        const dest=path.join(process.argv[1],file);
+        fs.mkdirSync(path.dirname(dest),{recursive:true});
+        fs.copyFileSync(file,dest);
+      }
+    ' "$work/src"
+  trivy fs "${opts[@]}" --scanners secret /scan/src | node ops/security/report.mjs secrets || failed=1
+fi
+if [[ $mode == secrets ]]; then exit "$failed"; fi
+trivy image --download-db-only --no-progress --disable-telemetry
+opts+=(--skip-db-update --offline-scan --list-all-pkgs)
+if [[ $mode != images ]]; then
+  trivy fs "${opts[@]}" --scanners vuln --include-dev-deps /scan/src |
+    node ops/security/report.mjs dependencies || failed=1
+fi
+if [[ $mode != source ]]; then
+  tag=${2:-}
+  if [[ -z $tag ]]; then read -r tag _ < ops/.state/versions; fi
+  for service in backend frontend; do
+    image="careflow-$service:$tag"
+    echo "Scanning $image"
+    docker image save -o "$work/image.tar" "$image"
+    trivy image "${opts[@]}" --scanners vuln,secret --input /scan/image.tar |
+      node ops/security/report.mjs "$image" || failed=1
+  done
+fi
+exit "$failed"

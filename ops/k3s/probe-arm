@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run the real entrypoint on loopback with no external network or database.
+set -euo pipefail
+image=$1
+url=$2
+container=$(docker run -d --platform linux/arm64 --network none -e HOSTNAME=0.0.0.0 "$image")
+trap 'docker container stop -t 3 "$container" >/dev/null; docker container rm "$container" >/dev/null' EXIT
+docker exec "$container" node --input-type=module -e '
+import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
+assert.equal(process.arch, "arm64");
+assert.notEqual(process.getuid(), 0);
+if (process.argv[1].endsWith("/login")) {
+  const {default:sharp} = await import("sharp");
+  await sharp({create:{width:1,height:1,channels:3,background:"#000"}}).png().toBuffer();
+}
+for (let n=0; n<60; n++) {
+  const r = await fetch(process.argv[1], {signal:AbortSignal.timeout(5000),redirect:"manual"}).catch(()=>null);
+  if (r?.status === 200) {
+    console.log(process.arch, process.argv[1], r.status);
+    process.exit(0);
+  }
+  await wait(1000);
+}
+throw Error("ARM64 application did not become ready");
+' "$url"

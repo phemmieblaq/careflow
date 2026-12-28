@@ -1,0 +1,68 @@
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+x-app: &app
+  <<: *service
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+x-health: &health
+  interval: 5s
+  timeout: 4s
+  retries: 12
+  start_period: 10s
+
+services:
+  db:
+    <<: *service
+    image: postgres:18
+    environment:
+      POSTGRES_DB: careflow
+      POSTGRES_PASSWORD: ${RELEASE_DB_SECRET:?Run ops/ctl init}
+      APP_PASSWORD: ${RELEASE_APP_SECRET:?Run ops/ctl init}
+    volumes:
+      - data:/var/lib/postgresql
+      - ./Database/careflow_schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./ops/grants.sql:/docker-entrypoint-initdb.d/20-grants.sql:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "careflow"]
+  backend:
+    <<: *app
+    image: careflow-backend:${RELEASE_TAG}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.release
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      CAREFLOW_LOGS: "true"
+      CAREFLOW_METRICS: "true"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: careflow
+      DB_USER: careflow_app
+      DB_PASSWORD: ${RELEASE_APP_SECRET}
+      CAREFLOW_MFA_KEY: ${RELEASE_MFA_SECRET:?Run ops/ctl init}
+      CAREFLOW_WEB_URL: http://localhost:3300
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/db-health').then(r=>process.exit(+!r.ok))"]
+  frontend:
+    <<: *app
+    image: careflow-frontend:${RELEASE_TAG}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.release
+    depends_on:
+      backend: {condition: service_healthy}
+    environment:
+      CAREFLOW_API_URL: http://backend:4000
+    ports: ["127.0.0.1:3300:3000"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(+!r.ok))"]
+volumes:
+  data:

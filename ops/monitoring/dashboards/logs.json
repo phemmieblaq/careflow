@@ -1,0 +1,79 @@
+{
+  "uid": "careflow-logs",
+  "title": "CareFlow | API logs",
+  "schemaVersion": 40,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Client and server errors",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "careflow-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"careflow-api\",level=~\"warn|error\"}",
+          "queryType": "range",
+          "maxLines": 300
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 2,
+      "title": "All completed requests \u00b7 successful probes excluded",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "careflow-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"careflow-api\"}",
+          "queryType": "range",
+          "maxLines": 300
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ],
+  "editable": false,
+  "links": [
+    {
+      "type": "link",
+      "url": "/d/careflow",
+      "title": "Service health",
+      "keepTime": true
+    }
+  ]
+}

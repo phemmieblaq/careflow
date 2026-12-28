@@ -16,7 +16,7 @@ export default function Settings() {
     [
       "alerts",
       role === "Admin"
-        ? "Simulation notifications"
+        ? "Staff request notifications"
         : "Escalation notifications",
       "Show updates in the notification centre.",
     ],
@@ -32,7 +32,8 @@ export default function Settings() {
       <section className="panel">
         <h2>Workspace preferences</h2>
         <p className="caption">
-          Saved on this browser. Notification preferences affect the bell only.
+          Saved to your staff account. Notification preferences affect the bell
+          only.
         </p>
         {rows.map(([key, title, description]) =>
           role === "Admin" && key === "handovers" ? null : (
@@ -58,8 +59,7 @@ export default function Settings() {
         <h2>Install CareFlow</h2>
         <p>
           In a supported browser, open the browser menu and choose Install app
-          or Add to Home Screen. The ward demo uses local browser storage.
-          Opening a new page requires a connection.
+          or Add to Home Screen. Opening a new page requires a connection.
         </p>
       </section>
     </div>

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+file=ops/.state/demo.env
+if [[ ! -e $file && ${1:-} == up ]]; then
+  read -r tag _ < ops/.state/versions
+  (set -C; {
+    printf 'LOAD_TAG=%s\nLOAD_USERS=2\nLOAD_SECONDS=12\n' "$tag"
+    for name in OWNER DB MFA PASSWORD; do
+      printf 'LOAD_%s=%s\n' "$name" "$(openssl rand -hex 16)"
+    done
+  } > "$file")
+fi
+unset LOAD_TAG LOAD_DB LOAD_OWNER LOAD_MFA LOAD_USERS LOAD_SECONDS LOAD_PASSWORD
+dc() { docker compose -p careflow-showcase --env-file "$file" -f ops/load/compose.yaml -f ops/demo/compose.yaml "$@"; }
+case ${1:-url} in
+ up)
+  dc up -d --wait db api web
+  if [[ $(dc exec -T db psql -U postgres -d careflow_load -Atc 'select count(*) from users') == 0 ]]; then
+    export LOAD_USERS=2 LOAD_PASSWORD=$(sed -n 's/^LOAD_PASSWORD=//p' "$file")
+    dc exec -T -e LOAD_USERS -e LOAD_PASSWORD api node --input-type=module < ops/load/seed.mjs
+  fi
+  dc up -d tunnel ;;
+ stop) dc down; exit ;;
+ password) sed -n 's/^LOAD_PASSWORD=//p' "$file" | tr -d "\n" | pbcopy; echo "Demo password copied"; exit ;;
+ url) ;;
+ *) exit 2 ;;
+esac
+for i in {1..30}; do
+  url=$(dc logs tunnel 2>&1 | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true)
+  if [[ -n $url ]]; then echo "$url/login"; exit; fi
+  sleep 1
+done
+echo "No tunnel URL. Check careflow-showcase-tunnel-1 logs." >&2
+exit 1

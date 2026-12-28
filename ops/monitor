@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p ops/.state
+envfile=ops/.state/monitor.env
+if [[ ! -s $envfile ]]; then
+  password=$(openssl rand -hex 32)
+  printf 'MONITOR_PASSWORD=%s\n' "$password" > "$envfile"
+fi
+unset MONITOR_PASSWORD
+dc() { docker compose --env-file "$envfile" -f ops/monitoring/compose.yaml "$@"; }
+check() { node ops/monitoring/check.mjs "$@"; }
+case ${1:-help} in
+  up)
+    dc up -d --force-recreate
+    dc exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+    check;;
+  logs) node ops/monitoring/check-logs.mjs;;
+  status) dc ps;;
+  check) check;;
+  stop) dc stop;;
+  drill)
+    check
+    trap 'dc start probe' EXIT
+    dc stop probe
+    check firing
+    dc start probe
+    trap - EXIT
+    check recovered;;
+  *) echo "Usage: ops/monitor up | status | logs | check | drill | stop"; exit 1;;
+esac

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+export OCI_CONFIG_FILE_PROFILE=CAREFLOW OCI_AUTH=SecurityToken
+export OCI_CLI_PROFILE=CAREFLOW OCI_CLI_AUTH=security_token OCI_CLI_REGION=uk-london-1
+export CHECKPOINT_DISABLE=1
+oci session validate
+work=$(mktemp -d "$PWD/ops/.state/preview.XXXXXXXX")
+export work
+oci iam availability-domain list --query 'data[].name' > "$work/domains.json"
+python3 - <<'PY'
+import os,configparser,json,pathlib,subprocess,tempfile
+w=pathlib.Path(os.environ['work'])
+c=configparser.ConfigParser()
+c.read(pathlib.Path.home()/'.oci/config')
+profile=c['CAREFLOW']
+assert profile['region']=='uk-london-1'
+ad=next(d for d in json.loads((w/'domains.json').read_text()) if d.endswith(':UK-LONDON-1-AD-1'))
+with tempfile.TemporaryDirectory() as tmp:
+ key=pathlib.Path(tmp)/'preview'
+ subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','preview-only','-f',str(key)],check=True)
+ pub=key.with_suffix('.pub').read_text().strip()
+lab=dict(tenancy_id=profile['tenancy'],compartment_id='create',region=profile['region'],availability_domain=ad,admin_cidr='192.0.2.10/32',ssh_public_key=pub)
+(w/'preview.tfvars.json').write_text(json.dumps(dict(lab=lab)))
+PY
+echo "Preview only. Private output directory: $work"
+ops/.state/bin/terraform -chdir=ops/terraform plan -input=false -no-color -var-file="$work/preview.tfvars.json" > "$work/plan.txt" 2> "$work/errors.txt" || {
+  grep -E '^Error:' "$work/errors.txt" | cut -c1-100
+  exit 1
+}
+grep -E 'will be created|^Plan:' "$work/plan.txt"

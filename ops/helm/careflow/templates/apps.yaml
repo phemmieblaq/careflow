@@ -1,0 +1,82 @@
+{{- range $name := list "backend" "frontend" }}
+{{- $app := index $.Values $name }}
+{{- $web := eq $name "frontend" }}
+{{- $port := ternary 3000 4000 $web }}
+{{- $live := ternary "/login" "/api/health" $web }}
+{{- $ready := ternary "/login" "/api/db-health" $web }}
+{{- $id := printf "%s-%s" $.Release.Name $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $id }}
+spec:
+  selector: {app: {{ $id }}}
+  ports:
+    - {name: http, port: {{ $port }}, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $id }}
+spec:
+  replicas: {{ $app.replicas }}
+  minReadySeconds: 5
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: {{ $id }}}
+  template:
+    metadata:
+      labels:
+        app: {{ $id }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $name }}
+          image: {{ printf "%s:%s" $app.repository $.Values.imageTag | quote }}
+          imagePullPolicy: {{ $.Values.pullPolicy }}
+          ports:
+            - {name: http, containerPort: {{ $port }}}
+          env:
+          {{- if $web }}
+            - {name: CAREFLOW_API_URL, value: "http://{{ $.Release.Name }}-backend:4000"}
+          {{- else }}
+            - {name: DB_HOST, value: "{{ $.Release.Name }}-db"}
+            - {name: DB_PORT, value: "5432"}
+            - {name: DB_NAME, value: careflow}
+            - {name: DB_USER, value: careflow_app}
+            - {name: CAREFLOW_WEB_URL, value: {{ $.Values.webUrl | quote }}}
+          envFrom:
+            - secretRef: {name: {{ $.Release.Name }}-app-keys}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            {{- toYaml $.Values.appResources | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          startupProbe:
+            httpGet: {path: {{ $live }}, port: http}
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: {{ $ready }}, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: {{ $live }}, port: http}
+            periodSeconds: 15
+            timeoutSeconds: 5
+{{ end }}

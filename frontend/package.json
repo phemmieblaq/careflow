@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:ui": "playwright test"
+    "test:ui": "sh tests/run.sh"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

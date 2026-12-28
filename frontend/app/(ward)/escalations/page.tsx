@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useWard } from "@/components/ward/context";
 import Cases, { useCases } from "@/components/ward/Cases";
+import { Monitoring } from "@/components/ward/News";
 import { stages } from "@/lib/demo/records";
 export default function Escalations() {
   const { ward } = useWard(),
@@ -15,7 +16,7 @@ export default function Escalations() {
           Show all
         </button>
       </div>
-      <p className="subtitle">Synthetic records in {ward}</p>
+      <p className="subtitle">Records in {ward}</p>
       <div className="counters">
         {stages.map((s) => (
           <button
@@ -29,6 +30,7 @@ export default function Escalations() {
         ))}
       </div>
       <Cases stage={stage} />
+      <Monitoring />
     </>
   );
 }

@@ -2,10 +2,19 @@
 import { useWard } from "./context";
 import Link from "next/link";
 import { stamp } from "@/lib/demo/records";
+import { labels, severity } from "@/lib/clinical";
 import StatusBadge from "../ui/StatusBadge";
 export function useCases() {
   const { people, data } = useWard();
-  return data.cases.filter((c) => people.some((p) => p.id === c.patient));
+  return data.cases
+    .filter((c) => people.some((p) => p.id === c.patient))
+    .sort(
+      (a, b) =>
+        Number(a.events.at(-1)?.stage === "Closed") -
+          Number(b.events.at(-1)?.stage === "Closed") ||
+        severity(b) - severity(a) ||
+        b.events.at(-1)!.at - a.events.at(-1)!.at,
+    );
 }
 export default function Cases({
   stage,
@@ -14,7 +23,7 @@ export default function Cases({
   stage?: string;
   limit?: number;
 }) {
-  const { people, base, open, role } = useWard();
+  const { people, base, open, role, now } = useWard();
   const cases = useCases()
     .filter((c) =>
       stage
@@ -44,7 +53,26 @@ export default function Cases({
                 {event.stage}
               </StatusBadge>
             </div>
+            <strong>{labels[severity(c)] ?? "Manual review"}</strong>
             <p>{c.reason}</p>
+            {event.note !== c.reason && <p>Latest update · {event.note}</p>}
+            {event.stage === "Pending" && now > 0 && (
+              <p>
+                Unacknowledged ·{" "}
+                {Math.max(
+                  0,
+                  Math.floor(
+                    (now -
+                      (c.events.slice(
+                        c.events.findLastIndex((e) => e.stage !== "Pending") +
+                          1,
+                      )[0]?.at ?? event.at)) /
+                      60000,
+                  ),
+                )}{" "}
+                min
+              </p>
+            )}
             <small>
               {event.by} · {stamp(event.at)}
             </small>

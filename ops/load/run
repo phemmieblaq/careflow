@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+case ${1:-smoke} in
+  smoke) LOAD_USERS=2; LOAD_SECONDS=12;;
+  baseline) LOAD_USERS=10; LOAD_SECONDS=45;;
+  peak) LOAD_USERS=30; LOAD_SECONDS=60;;
+  *) echo "Usage: ops/load/run smoke|baseline|peak" >&2; exit 2;;
+esac
+read -r LOAD_TAG _ < ops/.state/versions
+LOAD_PASSWORD=$(openssl rand -hex 24)
+LOAD_OWNER=$(openssl rand -hex 32)
+LOAD_DB=$(openssl rand -hex 32)
+LOAD_MFA=$(openssl rand -hex 32)
+export LOAD_PASSWORD LOAD_DB LOAD_OWNER LOAD_MFA LOAD_TAG LOAD_USERS LOAD_SECONDS
+project=cfload$(openssl rand -hex 6)
+out="ops/.state/load/$project"
+mkdir -p "$out"
+dc() { docker compose -p "$project" --env-file /dev/null -f ops/load/compose.yaml "$@"; }
+cleanup() {
+  if [[ -n ${sampler:-} ]]; then kill "$sampler" 2>/dev/null || true; wait "$sampler" || true; fi
+  dc down -v --timeout 5
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+echo "Testing $LOAD_TAG with $LOAD_USERS users for ${LOAD_SECONDS}s. Results in $out"
+dc up -d --wait --wait-timeout 120 db api
+dc exec -T -e LOAD_USERS -e LOAD_PASSWORD api node --input-type=module < ops/load/seed.mjs
+api=$(dc ps -q api)
+db=$(dc ps -q db)
+(
+  while true; do
+    docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' "$api" "$db"
+    sleep 1
+  done
+) >"$out/resources.txt" &
+sampler=$!
+result=0
+dc run -T --rm --no-deps k6 > "$out/summary.json" || result=$?
+dc exec -T db psql -XAt -v ON_ERROR_STOP=1 -U postgres -d careflow_load \
+  -c 'SELECT count(*), count(reviewed_at) FROM handover_notes' > "$out/handovers.txt"
+node ops/load/report.mjs "$out" "$result"
+exit "$result"

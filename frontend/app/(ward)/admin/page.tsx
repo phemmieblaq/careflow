@@ -7,14 +7,13 @@ export default function Admin() {
     <>
       <h1>Administration</h1>
       <p className="subtitle">
-        Manage the fictional ward directory and simulation.
+        Manage wards, patient assignments and staff access.
       </p>
       <div className="counters">
         {[
           ["Wards", data.wards.length],
           ["Patients", data.people.filter((p) => p.active).length],
           ["Staff", data.staff.filter((p) => p.active).length],
-          ["Simulation", data.simulation?.state ?? "Ready"],
         ].map(([name, value]) => (
           <Link key={name} href={"/admin/" + String(name).toLowerCase()}>
             <b>{value}</b>

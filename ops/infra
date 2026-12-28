@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$PWD/ops/.state/bin:$PATH"
+export CHECKPOINT_DISABLE=1 TF_IN_AUTOMATION=1
+command -v terraform >/dev/null || { echo "Install Terraform 1.13.5 on PATH or in ops/.state/bin" >&2; exit 1; }
+# Deliberately no cloud plan or apply entry point.
+case ${1:-check} in
+  check) ;;
+  *) echo "Usage: ops/infra check" >&2; exit 2;;
+esac
+terraform -chdir=ops/terraform fmt -check -recursive
+terraform -chdir=ops/terraform init -backend=false -input=false -lockfile=readonly
+terraform -chdir=ops/terraform validate
+terraform -chdir=ops/terraform test

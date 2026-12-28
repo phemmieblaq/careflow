@@ -1,15 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import {
-  current,
-  fields,
-  flag,
-  latest,
-  stages,
-  stamp,
-  type Records,
-} from "@/lib/demo/records";
-import { save } from "@/lib/demo/store";
+import { current, fields, latest, stages, stamp } from "@/lib/demo/records";
+import { handover } from "@/lib/clinical";
+import { Preview, reading } from "./News";
+import { writeWard } from "@/app/(ward)/actions";
+
 import { useWard, type DialogKind } from "./context";
 
 const titles = {
@@ -37,7 +32,7 @@ export default function WardDialog({
   error: string;
   close: () => void;
 }) {
-  const { data, people, role, actorId, staff, actor, notify } = useWard();
+  const { data, people, role, actorId, staff, notify } = useWard();
   const dialog = useRef<HTMLDialogElement>(null);
   const item =
     kind === "case" ? data.cases.find((c) => c.id === id) : undefined;
@@ -50,20 +45,38 @@ export default function WardDialog({
   const [patient, select] = useState(
     item?.patient ?? note?.patient ?? id ?? "",
   );
-  const [text, write] = useState("");
-  const [draft, draftAt] = useState<number>();
+  const saved =
+    kind === "handover"
+      ? data.drafts?.find((d) => d.patient_code === patient)
+      : undefined;
+  const [text, write] = useState(saved?.note ?? "");
+  const [revision, setRevision] = useState(saved?.revision);
+  const [draft, draftAt] = useState(
+    saved?.source ? saved.source + ":" + saved.event_id : undefined,
+  );
   const [checked, check] = useState(false);
   const [issue, setIssue] = useState("");
   const [observed, setObserved] = useState(localMinute);
+  const [initialEvent] = useState(item?.events.at(-1)?.eventId);
   const [initialStage] = useState(item?.events.at(-1)?.stage);
   const person = people.find((p) => p.id === patient);
   const history = latest(data, patient),
     last = history[0],
     active = current(data, patient);
+  const eventId = data.cases
+    .filter((c) => c.patient === patient)
+    .reduce<string | null>((last, c) => {
+      const id = c.events.at(-1)?.eventId;
+      return id && (!last || BigInt(id) > BigInt(last)) ? id : last;
+    }, null);
+  const sourceKey = last?.obsId + ":" + eventId;
   const stage = item?.events.at(-1)?.stage;
   const index = stage ? stages.indexOf(stage) : -1;
   const canReview = role === "Nurse" && item && index >= 0 && index < 3;
-  const stale = stage !== initialStage || (!!patient && !person);
+  const stale =
+    initialEvent !== item?.events.at(-1)?.eventId ||
+    stage !== initialStage ||
+    (!!patient && !person);
   const editing = kind === "observation" || kind === "handover";
   const other = staff.filter((s) => s.id !== actorId);
   const locked = useRef(false);
@@ -72,57 +85,54 @@ export default function WardDialog({
     d.showModal();
     return () => d.close();
   }, []);
-  function commit(change: (d: Records) => void, status: string) {
+  const [busy, setBusy] = useState(false);
+  async function commit(status: string, payload: object) {
     if (locked.current) return;
     locked.current = true;
-    if (save(data, change)) {
-      close();
-      notify(status);
-    } else locked.current = false;
+
+    setBusy(true);
+    const target = kind === "case" || kind === "review" ? id! : patient;
+    const error = await writeWard(actorId, kind, target, payload).catch(
+      () => "Could not confirm the save. Refresh before retrying.",
+    );
+    if (typeof error === "string" && error) {
+      setIssue(error);
+      locked.current = false;
+      setBusy(false);
+      return;
+    }
+    if (typeof error === "object" && "revision" in error) {
+      setRevision(error.revision);
+      setBusy(false);
+      locked.current = false;
+      setIssue("");
+      return;
+    }
+    close();
+    notify(typeof error === "object" ? error.message : status);
+  }
+  function saveDraft(note: string, generated: boolean) {
+    if (!patient || !note.trim()) return;
+    void commit("Private draft saved", {
+      operation: "save",
+      revision,
+      note,
+      drafted: generated,
+      source: last?.obsId,
+      eventId,
+    });
   }
   function generate() {
     if (!person || !last) return;
     if (
       text &&
-      !window.confirm("Replace your current note with the demo template?")
+      !window.confirm("Replace your current note with the SBAR template?")
     )
       return;
-    write(
-      [
-        "Situation: " +
-          person.name +
-          " (" +
-          patient +
-          "), " +
-          (active?.events.at(-1)?.stage ?? "no open escalation") +
-          ".",
-        "Background: " +
-          person.ward +
-          ", bed " +
-          person.bed +
-          ". Recorded NEWS2 (latest first): " +
-          history
-            .slice(0, 3)
-            .map((o) => o.score ?? "unavailable")
-            .join(", ") +
-          ".",
-        "Assessment: Recorded " +
-          stamp(last.at) +
-          ". " +
-          fields
-            .map(
-              ([label, unit], i) => label + " " + last.values[i] + " " + unit,
-            )
-            .join(", ") +
-          ". Oxygen: " +
-          last.oxygen +
-          ". Consciousness: " +
-          last.consciousness +
-          ".",
-        "Recommendation: No follow-up instructions supplied.",
-      ].join("\n\n"),
-    );
-    draftAt(data.version);
+    const generated = handover(person, history, data.cases);
+    write(generated);
+    draftAt(sourceKey);
+    saveDraft(generated, true);
     check(false);
   }
   function submit(form: FormData, at: number) {
@@ -145,79 +155,39 @@ export default function WardDialog({
         setIssue("An observation already exists for this minute.");
         return;
       }
-      const values = fields.map(([name]) => Number(form.get(name)));
-      const concern = form.get("flag") && !active;
-      commit(
-        (d) => {
-          d.observations.unshift({
-            patient,
-            at: time,
-            by: actor,
-            values,
-            score: null,
-            oxygen: String(form.get("oxygen")),
-            consciousness: String(form.get("consciousness")),
-          });
-          if (concern)
-            d.cases.unshift(
-              flag(patient, actor, at, "Review requested with observation"),
-            );
-        },
-        "Observation saved · " +
-          stamp(time) +
-          " · NEWS2 unavailable in demo" +
-          (concern ? " · Review requested" : ""),
-      );
+      commit("Observation saved", { at: time, ...reading(form) });
       return;
     }
     if (kind === "review" && note?.to === actorId && !note.read) {
-      commit((d) => {
-        d.notes.find((n) => n.id === note.id)!.read = at;
-      }, "Handover reviewed");
+      commit("Handover reviewed", {});
       return;
     }
     if (!body) {
       setIssue("Enter a note before saving.");
       return;
     }
-    if (kind === "flag" && !active)
-      commit(
-        (d) => d.cases.unshift(flag(patient, actor, at, body)),
-        "Review requested",
-      );
+    if (kind === "flag") commit("Review requested", { reason: body });
     if (kind === "case" && canReview && !stale)
-      commit(
-        (d) =>
-          d.cases
-            .find((c) => c.id === id)!
-            .events.push({
-              at,
-              by: actor,
-              note: body,
-              stage: stages[index + 1],
-            }),
-        "Case updated",
-      );
+      commit("Case updated", {
+        eventId: initialEvent,
+        stage: stages[index + 1].toLowerCase().replace(" ", "_"),
+        note: body,
+      });
     if (kind === "handover") {
       const to = String(form.get("to"));
       if (
         !other.some((s) => s.id === to) ||
-        (draft !== undefined && (!checked || draft !== data.version))
+        (draft !== undefined && (!checked || draft !== sourceKey))
       )
         return;
-      commit(
-        (d) =>
-          d.notes.unshift({
-            patient,
-            id: crypto.randomUUID(),
-            body,
-            from: actorId,
-            to,
-            at,
-            drafted: draft !== undefined,
-          }),
-        "Handover sent",
-      );
+      commit("Handover sent · View it under Handover → From you", {
+        recipientId: to,
+        note: body,
+        drafted: draft !== undefined,
+        source: last?.obsId,
+        eventId,
+        revision,
+      });
     }
   }
   return (
@@ -233,7 +203,6 @@ export default function WardDialog({
           ✕
         </button>
       </div>
-      <p className="muted">Simulation only · Use fictional data</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -248,6 +217,7 @@ export default function WardDialog({
             Patient
             <select
               required
+              disabled={busy}
               value={patient}
               onChange={(e) => {
                 if (
@@ -255,9 +225,18 @@ export default function WardDialog({
                   !confirm("Changing patient will clear the draft. Continue?")
                 )
                   return;
+                const next =
+                  kind === "handover"
+                    ? data.drafts?.find(
+                        (d) => d.patient_code === e.target.value,
+                      )
+                    : undefined;
                 select(e.target.value);
-                write("");
-                draftAt(undefined);
+                setRevision(next?.revision);
+                write(next?.note ?? "");
+                draftAt(
+                  next?.source ? next.source + ":" + next.event_id : undefined,
+                );
                 check(false);
                 setIssue("");
               }}
@@ -284,7 +263,7 @@ export default function WardDialog({
           </div>
         )}
         {kind === "observation" && (
-          <>
+          <div key={patient} className="stack">
             <div className="field-grid">
               {fields.map(([label, unit, min, max]) => (
                 <label key={label}>
@@ -332,17 +311,8 @@ export default function WardDialog({
                 />
               </label>
             </div>
-            <small>
-              SpO₂ scale 1 · NEWS2 scoring and contributions require the
-              clinical API.
-            </small>
-            {!active && (
-              <label className="inline-check">
-                <input type="checkbox" name="flag" />
-                Request nurse review
-              </label>
-            )}
-          </>
+            <Preview previous={last?.score} />
+          </div>
         )}
         {kind === "handover" && (
           <>
@@ -364,17 +334,25 @@ export default function WardDialog({
             <button
               type="button"
               className="text-action"
-              disabled={!last}
+              disabled={!last || busy}
               onClick={generate}
             >
               Generate SBAR draft
             </button>
             <small>
-              Local template · No AI service connected. Requires a recorded
-              observation.
+              Generated drafts are private. Select a recipient, review the note
+              and choose Send handover to deliver it.
+              {revision && (
+                <strong role="status">
+                  {saved?.note.trim() === text.trim()
+                    ? " Saved in Handover → Drafts."
+                    : " Save your edits before closing."}
+                </strong>
+              )}
             </small>
           </>
         )}
+        {item && <p>{item.reason}</p>}
         {item &&
           item.events.map((event, i) => (
             <div className="record" key={i}>
@@ -402,6 +380,7 @@ export default function WardDialog({
                 : "Handover note"}
             <textarea
               required
+              readOnly={busy}
               rows={draft !== undefined ? 9 : 3}
               maxLength={4000}
               value={text}
@@ -449,13 +428,10 @@ export default function WardDialog({
           </div>
         )}
         {draft !== undefined &&
-          (draft !== data.version ? (
+          (draft !== sourceKey ? (
             <p role="alert">
-              Ward data changed. Regenerate your draft or{" "}
-              <button type="button" onClick={() => draftAt(undefined)}>
-                keep text as a manual note
-              </button>
-              .
+              The patient record changed. Generate a new SBAR and review it
+              before sending.
             </p>
           ) : (
             <label className="inline-check">
@@ -475,31 +451,65 @@ export default function WardDialog({
               : issue || error}
           </p>
         )}
-        <div className="end-actions">
-          <button type="button" onClick={close}>
-            Close
-          </button>
-          {editing && (
-            <button
-              type="submit"
-              disabled={
-                !people.length ||
-                (kind === "handover" &&
-                  (!other.length ||
-                    (draft !== undefined && draft !== data.version)))
-              }
-            >
-              {kind === "handover" ? "Send handover" : "Save observation"}
+        {busy ? (
+          <p role="status">Saving…</p>
+        ) : (
+          <div className="end-actions">
+            <button type="button" onClick={close}>
+              Close
             </button>
-          )}
-          {kind === "flag" && !active && (
-            <button type="submit">Request review</button>
-          )}
-          {canReview && !stale && <button type="submit">{verbs[index]}</button>}
-          {note?.to === actorId && !note.read && (
-            <button type="submit">Mark reviewed</button>
-          )}
-        </div>
+            {kind === "handover" && (
+              <>
+                {revision && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm("Discard this private draft?"))
+                        void commit("Draft discarded", {
+                          operation: "discard",
+                          revision,
+                        });
+                    }}
+                  >
+                    Discard draft
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={
+                    !patient ||
+                    !text.trim() ||
+                    (draft !== undefined && draft !== sourceKey) ||
+                    saved?.note.trim() === text.trim()
+                  }
+                  onClick={() => saveDraft(text, draft !== undefined)}
+                >
+                  Save draft
+                </button>
+              </>
+            )}
+            {editing && (
+              <button
+                type="submit"
+                disabled={
+                  !people.length ||
+                  (kind === "handover" &&
+                    (!other.length ||
+                      (draft !== undefined && draft !== sourceKey)))
+                }
+              >
+                {kind === "handover" ? "Send handover" : "Save observation"}
+              </button>
+            )}
+            {kind === "flag" && <button type="submit">Request review</button>}
+            {canReview && !stale && (
+              <button type="submit">{verbs[index]}</button>
+            )}
+            {note?.to === actorId && !note.read && (
+              <button type="submit">Mark reviewed</button>
+            )}
+          </div>
+        )}
       </form>
     </dialog>
   );

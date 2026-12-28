@@ -1,0 +1,22 @@
+imageTag: secure-v2
+pullPolicy: Never
+webUrl: http://localhost:3500
+frontend:
+  repository: careflow-frontend
+  replicas: 1
+backend:
+  repository: careflow-backend
+  replicas: 1
+appResources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {cpu: "1", memory: 384Mi}
+database:
+  image: postgres:18
+  storage: 1Gi
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+gateway:
+  enabled: false
+  image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+  certificateRevision: ""

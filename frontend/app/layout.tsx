@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "CareFlow",
-  description: "Synthetic ward simulation",
+  description: "CareFlow staff workspace",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: chart-git
+spec:
+  selector: {app: chart-git}
+  ports: [{port: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chart-git
+spec:
+  selector:
+    matchLabels: {app: chart-git}
+  template:
+    metadata:
+      labels: {app: chart-git}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: git
+          image: careflow-git:lab-v1
+          imagePullPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: source, mountPath: /source, readOnly: true}
+      volumes:
+        - name: source
+          configMap: {name: chart-source}

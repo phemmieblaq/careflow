@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import type { Directory } from "@/lib/directory";
 import Link from "next/link";
 import Chrome from "../workspace/Chrome";
 import { Skeleton } from "../workspace/Skeleton";
@@ -13,55 +14,76 @@ import {
   type Role,
   type Records,
 } from "@/lib/demo/records";
-import { advance, useRecords } from "@/lib/demo/store";
+
 import { WardContext, type DialogKind } from "./context";
 import WardDialog from "./WardDialog";
 
-const empty: Records = {
-  version: 0,
-  people: [],
-  staff: [],
-  wards: [],
-  observations: [],
-  cases: [],
-  notes: [],
+import { UrgentBanner } from "./News";
+import { schedule } from "@/lib/clinical";
+import LiveShift from "./LiveShift";
+type Session = {
+  board: import("@/lib/shift").ShiftBoard | null;
+  owner: boolean;
+  records: Records;
+  role: Role;
+  actorId: string;
+  actor: string;
+  ward: string;
+  directory: Directory | null;
+  seen: number;
 };
-export default function WardShell({ children }: { children: ReactNode }) {
+export default function WardShell({
+  session,
+  children,
+}: {
+  session: Session;
+  children: ReactNode;
+}) {
   const path = usePathname();
-  const [selected, select] = useState<Record<string, string>>({});
-  const role: Role = path.startsWith("/admin")
-    ? "Admin"
-    : path.startsWith("/nurse")
-      ? "Nurse"
-      : "HCA";
-  const actorId = selected[role] ?? role;
+  const router = useRouter();
+  const section = path.split("/")[1];
+  const required =
+    section === "admin" ? "Admin" : section === "nurse" ? "Nurse" : "HCA";
+  const allowed = session.role === required;
+  useEffect(() => {
+    if (!allowed) {
+      router.replace("/workspace");
+      return;
+    }
+    const sync = () => router.refresh();
+    const timer = setInterval(sync, 30000);
+    window.addEventListener("focus", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, [allowed, router]);
+  if (!allowed) return <Skeleton />;
   return (
-    <Workspace
-      key={path + actorId}
-      path={path}
-      role={role}
-      actorId={actorId}
-      switchActor={(id) => select({ ...selected, [role]: id })}
-    >
+    <Workspace key={path + session.actorId} session={session} path={path}>
       {children}
     </Workspace>
   );
 }
+
 function Workspace({
-  role,
-  actorId,
-  switchActor,
+  session,
   path,
   children,
 }: {
-  role: Role;
-  actorId: string;
-  switchActor: (id: string) => void;
+  session: Session;
   path: string;
   children: ReactNode;
 }) {
-  const { data: stored, error, reload } = useRecords();
-  const data = stored ?? empty;
+  const {
+    records: data,
+    role,
+    actorId,
+    actor,
+    ward,
+    directory,
+    seen,
+  } = session;
   const [dialog, setDialog] = useState<{ kind: DialogKind; id?: string }>();
   const [message, notify] = useState("");
   const [offline, setOffline] = useState(false);
@@ -75,12 +97,12 @@ function Workspace({
     };
     const start = setTimeout(refresh, 0);
     const timer = setInterval(refresh, 30000);
-    const sim = admin ? setInterval(advance, 1000) : undefined;
+
     window.addEventListener("offline", refresh);
     window.addEventListener("online", refresh);
     return () => {
       clearInterval(timer);
-      clearInterval(sim);
+
       clearTimeout(start);
       window.removeEventListener("offline", refresh);
       window.removeEventListener("online", refresh);
@@ -93,14 +115,12 @@ function Workspace({
     }
   }, [message]);
 
-  const account = data.staff.find((s) => s.id === actorId);
-  const ward = account?.ward ?? "All wards",
-    actor = account?.name ?? "Demo administrator";
   const people = data.people.filter((p) => p.active && p.ward === ward);
   const patients = people.map((p) => {
     const last = latest(data, p.id)[0],
       event = current(data, p.id)?.events.at(-1);
-    const overdue = !!last && now - last.at > 3600000;
+    const due = schedule(last, current(data, p.id));
+    const overdue = due !== null && now >= due;
     return {
       ...p,
       bed: ward + " · Bed " + p.bed,
@@ -109,8 +129,16 @@ function Workspace({
       active: !!event,
       highlightScore: event?.stage === "Pending",
       status:
-        event?.stage ??
-        (overdue ? "Over 1h ago" : last ? "Recorded" : "No observation"),
+        [
+          event?.stage,
+          due === 0
+            ? "Continuous monitoring"
+            : overdue
+              ? "Observation overdue"
+              : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || (last ? "Recorded" : "No observation"),
       tone:
         event?.stage === "Pending"
           ? ("urgent" as const)
@@ -130,6 +158,9 @@ function Workspace({
   return (
     <WardContext.Provider
       value={{
+        board: session.board,
+        directory,
+        seen,
         data,
         now,
         base,
@@ -144,96 +175,59 @@ function Workspace({
         staff,
       }}
     >
-      {!stored && <Skeleton />}
-      <div hidden={!stored}>
-        <Chrome path={path} allowed={admin || !!account?.active}>
+      <div>
+        <Chrome path={path} allowed={true}>
           <main id="ward-content" tabIndex={-1} className="px-4 lg:px-8 pb-6">
-            <div className="demo-bar">
+            <div className="ward-status">
               <span>
-                <i /> Synthetic data only ·{" "}
-                {offline
-                  ? "Offline · local changes only"
-                  : "Synced across local tabs"}
+                {ward} · {role}
+                {offline && " · Offline · saving unavailable"}
               </span>
-              {!admin &&
-                data.staff.filter((s) => s.role === role).length > 1 && (
-                  <select
-                    aria-label="Demo staff member"
-                    value={actorId}
-                    onChange={(e) => switchActor(e.target.value)}
-                  >
-                    {data.staff
-                      .filter((s) => s.role === role)
-                      .map((s) => (
-                        <option value={s.id} key={s.id}>
-                          {s.name} · {s.ward}
-                        </option>
-                      ))}
-                  </select>
-                )}
-              <div>
-                {["HCA", "Nurse", "Admin"].map((r) => (
-                  <Link
-                    key={r}
-                    aria-current={r === role ? "page" : undefined}
-                    href={r === "HCA" ? "/" : "/" + r.toLowerCase()}
-                  >
-                    {r}
-                  </Link>
-                ))}
-              </div>
+              {session.owner && (
+                <Link href="/super-admin">Super Admin dashboard</Link>
+              )}
+              <button onClick={() => window.location.reload()}>Refresh</button>
             </div>
-            {error && (
-              <div className="notice" role="alert">
-                {error} <button onClick={reload}>Reload</button>
-              </div>
-            )}
+            {session.board && <LiveShift board={session.board} />}
+            {!admin && <UrgentBanner />}
             {message && (
               <div className="notice" role="status">
                 {message}
               </div>
             )}
-            {stored && !admin && !account?.active ? (
-              <div className="panel">
-                Demo access disabled. Enable this staff member in Admin.
-              </div>
-            ) : (
-              <>
-                {!admin && !["settings", "profile"].includes(section) && (
-                  <div className="hca-toolbar">
-                    {!section && !admin && (
-                      <div>
-                        <h1>Ward overview</h1>
-                        <p className="caption">
-                          {patients.length} assigned patients · {ward}
-                        </p>
-                      </div>
-                    )}
-                    {!admin && (
-                      <div className="hca-actions">
-                        <Button
-                          variant="secondary"
-                          onClick={() => open("handover", patient)}
-                        >
-                          Write a handover note
-                        </Button>
-                        <Button onClick={() => open("observation", patient)}>
-                          <Icon name="Edit2" />
-                          Record observation
-                        </Button>
-                      </div>
-                    )}
+            {!admin && !["settings", "profile"].includes(section) && (
+              <div className="hca-toolbar">
+                {!section && !admin && (
+                  <div>
+                    <h1>Ward overview</h1>
+                    <p className="caption">
+                      {patients.length} ward patients · {ward}
+                    </p>
                   </div>
                 )}
-                {children}
-                {!admin && dialog && (
-                  <WardDialog
-                    {...dialog}
-                    error={error}
-                    close={() => setDialog(undefined)}
-                  />
+                {!admin && (
+                  <div className="hca-actions">
+                    <Button
+                      variant="secondary"
+                      onClick={() => open("handover", patient)}
+                    >
+                      Write a handover note
+                    </Button>
+                    <Button onClick={() => open("observation", patient)}>
+                      <Icon name="Edit2" />
+                      Record observation
+                    </Button>
+                  </div>
                 )}
-              </>
+              </div>
+            )}
+            {children}
+            {!admin && dialog && (
+              <WardDialog
+                {...dialog}
+                error=""
+                close={() => setDialog(undefined)}
+              />
             )}
           </main>
         </Chrome>

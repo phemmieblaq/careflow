@@ -1,0 +1,11 @@
+# Reference only. Keep this file out of automatic variable loading.
+# Use the actual home region and a compatible domain shown by your tenancy.
+free_capacity_confirmed = false
+lab = {
+  tenancy_id          = "ocid1.tenancy.oc1..REPLACE"
+  compartment_id      = "ocid1.compartment.oc1..REPLACE"
+  region              = "uk-london-1"
+  availability_domain = "REPLACE:UK-LONDON-1-AD-1"
+  admin_cidr          = "192.0.2.10/32"
+  ssh_public_key      = "REPLACE WITH YOUR OPENSSH PUBLIC KEY"
+}

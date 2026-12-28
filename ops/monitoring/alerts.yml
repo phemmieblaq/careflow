@@ -1,0 +1,21 @@
+groups:
+  - name: careflow
+    rules:
+      - alert: ScrapeFailed
+        expr: up == 0
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "Cannot collect metrics from {{ $labels.instance }}"
+      - alert: ServiceUnavailable
+        expr: probe_success == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.service }} check failed"
+      - alert: RepeatedServerErrors
+        expr: sum(increase(careflow_http_request_duration_seconds_count{status_class="5xx"}[5m])) >= 5
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "Elevated API server errors over five minutes"

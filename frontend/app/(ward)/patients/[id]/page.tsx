@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { fields, latest, stamp, current } from "@/lib/demo/records";
 import { useWard } from "@/components/ward/context";
+import { Breakdown } from "@/components/ward/News";
 import Notes from "@/components/ward/Notes";
 export default function Details() {
   const { id } = useParams<{ id: string }>();
@@ -40,7 +41,10 @@ export default function Details() {
       .flatMap((c) =>
         c.events.map((e) => ({ ...e, text: e.stage + " · " + e.note })),
       ),
-    ...history.map((o) => ({ ...o, text: "Observation recorded" })),
+    ...history.map((o) => ({
+      ...o,
+      text: "Observation recorded · NEWS2 " + (o.score ?? "unavailable"),
+    })),
     ...data.notes
       .filter(
         (n) => n.patient === id && (n.from === actorId || n.to === actorId),
@@ -70,6 +74,11 @@ export default function Details() {
           >
             {active ? "View escalation" : "Flag concern"}
           </button>
+          {active && (
+            <button className="text-action" onClick={() => open("flag", id)}>
+              Flag new concern
+            </button>
+          )}
         </div>
         <div className="facts">
           <div>
@@ -114,6 +123,7 @@ export default function Details() {
               <summary>
                 <b>{stamp(o.at)}</b> · {o.by} · NEWS2 {o.score ?? "unavailable"}
               </summary>
+              {o.clinical && <Breakdown score={o.clinical} />}
               <div className="facts">
                 {fields.map(([name, unit], j) => (
                   <div key={name}>
@@ -158,7 +168,7 @@ export default function Details() {
               value={metric}
               onChange={(e) => choose(Number(e.target.value))}
             >
-              <option value={-1}>NEWS2 · demo scores</option>
+              <option value={-1}>NEWS2</option>
               {fields.map(([n, u], i) => (
                 <option key={n} value={i}>
                   {n} ({u})

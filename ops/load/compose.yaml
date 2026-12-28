@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: careflow_load
+      POSTGRES_PASSWORD: ${LOAD_OWNER:?}
+      APP_PASSWORD: ${LOAD_DB:?}
+    tmpfs:
+      - /var/lib/postgresql
+    volumes:
+      - ../../Database/careflow_schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ../../Database/seeds/demo_data.sql:/docker-entrypoint-initdb.d/20-data.sql:ro
+      - ../grants.sql:/docker-entrypoint-initdb.d/30-grants.sql:ro
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","careflow_load"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  api:
+    image: careflow-backend:${LOAD_TAG:?}
+    pull_policy: never
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_NAME: careflow_load
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: careflow_app
+      DB_PASSWORD: ${LOAD_DB}
+      CAREFLOW_MFA_KEY: ${LOAD_MFA:?}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/api/db-health').then(r=>process.exit(+!r.ok))"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+  k6:
+    image: grafana/k6@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+    environment:
+      LOAD_USERS: ${LOAD_USERS:?}
+      LOAD_SECONDS: ${LOAD_SECONDS:?}
+      LOAD_PASSWORD: ${LOAD_PASSWORD:?}
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./ward.js:/scripts/ward.js:ro
+    command: ["run","--quiet","/scripts/ward.js"]
+networks:
+  default:
+    internal: true

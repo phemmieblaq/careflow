@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run only on a new dedicated ARM K3s host after reviewing the bundle.
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+[[ $(uname -sm) == "Linux aarch64" && $EUID == 0 ]] || { echo "Requires the ARM64 Linux host and root"; exit 1; }
+sha256sum -c SHA256SUMS
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+[[ -r $KUBECONFIG ]] || { echo "K3s is not ready"; exit 1; }
+k() { /usr/local/bin/k3s kubectl --namespace careflow-helm "$@"; }
+h() { ./helm --namespace careflow-helm "$@"; }
+fail() { echo "$*" >&2; exit 1; }
+source ./release.sh
+k wait --for=condition=Ready nodes --all --timeout=180s
+[[ $(k get nodes -o jsonpath='{.items[*].status.nodeInfo.architecture}') == arm64 ]] || fail "Expected a single ARM64 node"
+read -r tag < image-tag
+/usr/local/bin/k3s ctr -n k8s.io images import --platform linux/arm64 images.tar
+/usr/local/bin/k3s crictl pull docker.io/library/postgres:18
+prepare
+h upgrade --install careflow ./careflow.tgz --set-string "imageTag=$tag" --reset-values --atomic --timeout 5m --history-max 10
+check

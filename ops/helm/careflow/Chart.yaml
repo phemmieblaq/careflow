@@ -1,0 +1,6 @@
+apiVersion: v2
+name: careflow
+description: CareFlow web, API and PostgreSQL for a local Kubernetes lab
+type: application
+version: 0.2.0
+appVersion: "secure-v2"

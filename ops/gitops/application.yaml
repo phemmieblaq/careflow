@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: careflow-lab
+spec:
+  sourceRepos:
+    - http://chart-git.careflow-source.svc.cluster.local:8080/cgi-bin/git/chart.git
+  destinations:
+    - namespace: careflow-gitops
+      server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: careflow
+spec:
+  project: careflow-lab
+  source:
+    repoURL: http://chart-git.careflow-source.svc.cluster.local:8080/cgi-bin/git/chart.git
+    targetRevision: main
+    path: careflow
+    helm:
+      releaseName: careflow
+      valueFiles: [lab.yaml]
+  destination:
+    namespace: careflow-gitops
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 3

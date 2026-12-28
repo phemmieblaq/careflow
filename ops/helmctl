@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+state="$PWD/ops/.state"
+export PATH="$state/bin:$PATH" KUBECONFIG="$state/kind-config"
+context=kind-careflow-lab
+port=3500
+if [[ ${1:-} == --stage ]]; then
+  export KUBECONFIG="$state/k3d-config"
+  context=k3d-careflow-stage
+  port=3600
+  shift
+fi
+scope=(--kube-context "$context" --namespace careflow-helm)
+k() { kubectl --context "$context" --namespace careflow-helm "$@"; }
+h() { helm "${scope[@]}" "$@"; }
+fail() { echo "$*" >&2; exit 1; }
+package() {
+  mkdir -p "$state/charts"
+  stage=$(mktemp -d "$state/chart.XXXXXXXX")
+  trap 'node -e "require(\"node:fs\").rmSync(process.argv[1],{recursive:true,force:true})" "$stage"' EXIT
+  cp -R ops/helm/careflow "$stage/"
+  mkdir "$stage/careflow/sql"
+  cp Database/careflow_schema.sql "$stage/careflow/sql/schema.sql"
+  cp ops/grants.sql "$stage/careflow/sql/grants.sql"
+  helm lint --strict "$stage/careflow"
+  helm lint --strict "$stage/careflow" -f ops/helm/demo.yaml
+  helm lint --strict "$stage/careflow" -f ops/helm/https.yaml
+  helm package "$stage/careflow" --destination "$stage"
+  local files=("$stage"/careflow-*.tgz)
+  archive="$state/charts/${files[0]##*/}"
+  mv "${files[0]}" "$archive"
+  echo "$archive"
+}
+source ops/helm/release.sh
+case ${1:-} in
+  package) package;;
+  up)
+    args=()
+    case ${2:-local} in
+      demo) args+=(-f ops/helm/demo.yaml);;
+      local) ;;
+      *) fail "Choose local or demo";;
+    esac
+    read -r current _ < "$state/versions"
+    tag=${3:-$current}
+    [[ $tag =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,126}$ ]] || fail "Invalid image tag"
+    args+=(--set-string "imageTag=$tag" --set-string "webUrl=http://localhost:$port")
+    package
+    prepare
+    if [[ $context == k3d-careflow-stage ]]; then source ops/tls/prepare.sh; fi
+    h upgrade --install careflow "$archive" "${args[@]}" --reset-values --atomic --timeout 4m --history-max 10
+    check;;
+  check) check;;
+  history) h history careflow;;
+  status) h status careflow; k get deploy,sts,pods,svc,pvc;;
+  rollback)
+    [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || fail "Supply the revision from ops/helmctl history"
+    h rollback careflow "$2" --wait --timeout 4m
+    check;;
+  serve)
+    if [[ $context == k3d-careflow-stage ]]; then
+      exec kubectl --context "$context" --namespace careflow-helm port-forward --address 127.0.0.1 service/careflow-gateway 3600:8080 8443:8443
+    fi
+    exec kubectl --context "$context" --namespace careflow-helm port-forward --address 127.0.0.1 service/careflow-frontend "${port}:3000";;
+  *) fail "Usage: ops/helmctl package | up [local|demo] [TAG] | check | history | status | rollback REVISION | serve";;
+esac

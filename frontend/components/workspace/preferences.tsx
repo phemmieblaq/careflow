@@ -1,9 +1,11 @@
 "use client";
+import { accountSettings } from "@/app/(ward)/account";
 import {
   createContext,
   useContext,
   useState,
-  useEffect,
+  useOptimistic,
+  useTransition,
   type ReactNode,
 } from "react";
 
@@ -28,55 +30,33 @@ export function usePreferences() {
   if (!controls) throw Error("Preferences missing");
   return controls;
 }
-const key = "careflow.display.v1";
 export default function PreferencesProvider({
   children,
+  actorId,
+  initial,
 }: {
   children: ReactNode;
+  actorId: string;
+  initial: Partial<Preferences>;
 }) {
-  const [options, set] = useState(defaults);
-  useEffect(() => {
-    function read() {
-      try {
-        const raw = localStorage.getItem(key);
-        set(
-          raw
-            ? { ...defaults, ...JSON.parse(raw) }
-            : {
-                ...defaults,
-                dark: matchMedia("(prefers-color-scheme:dark)").matches,
-              },
-        );
-      } catch {
-        set(defaults);
-      }
-    }
-    const timer = setTimeout(read, 0);
-    function sync(e: StorageEvent) {
-      if (e.key === key) read();
-    }
-    window.addEventListener("storage", sync);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
-  function apply(next: Preferences) {
-    set(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      /* Settings still work for this session. */
-    }
+  const [options, set] = useOptimistic({ ...defaults, ...initial });
+  const [, start] = useTransition();
+  const [error, report] = useState("");
+  function apply(patch: Partial<Preferences>) {
+    start(async () => {
+      set((prev) => ({ ...prev, ...patch }));
+      report(await accountSettings(actorId, { options: patch }));
+    });
   }
   return (
     <Context.Provider
       value={{
         options,
-        toggle: (k) => apply({ ...options, [k]: !options[k] }),
+        toggle: (k) => apply({ [k]: !options[k] }),
         reset: () => apply(defaults),
       }}
     >
+      {error && <p role="alert">{error}</p>}
       {children}
     </Context.Provider>
   );

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export KUBECONFIG="$PWD/ops/.state/k3d-config"
+helm=ops/.state/bin/helm
+chart=ops/.state/argo-cd-10.20.14.tgz
+[[ -f $chart ]] || "$helm" pull argo-cd --version 10.20.14 --repo https://argoproj.github.io/argo-helm --destination ops/.state
+echo "7968492da54e6185dfcdb87d51b15cea29b8a07025e263111d20bc77a2e5fb43  $chart" | shasum -a 256 -c -
+"$helm" upgrade --install argocd "$chart" --kube-context k3d-careflow-stage -n argocd --create-namespace -f ops/gitops/argo.yaml --wait --timeout 6m

@@ -1,5 +1,7 @@
 "use client";
+import { accountSettings } from "@/app/(ward)/account";
 import { useEffect, useState, type ReactNode } from "react";
+import { logout } from "@/app/(auth)/login/actions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useWard } from "../ward/context";
@@ -18,26 +20,18 @@ export default function Chrome({
   children: ReactNode;
   allowed: boolean;
 }) {
-  const { actor, actorId, role, base, ward, open } = useWard();
+  const { seen, notify, actor, actorId, role, base, ward, open } = useWard();
   const { options, toggle } = usePreferences(),
     router = useRouter();
   const [panel, set] = useState<"search" | "feed" | "more" | null>(null);
-  const key = "careflow.seen." + actorId;
-  const [seen, mark] = useState(() => {
-    try {
-      return Number(localStorage.getItem(key)) || 0;
-    } catch {
-      return 0;
-    }
-  });
   const feed = useFeed().filter(
     (e) =>
-      allowed && (e.kind === "review" ? options.handovers : options.alerts),
+      allowed && (e.kind==="case"|| (e.kind === "review" ? options.handovers : options.alerts)),
   );
   const count = feed.filter((e) => e.at > seen).length;
   const primary: SymbolName[] =
     role === "Admin"
-      ? ["Overview", "Wards", "Patients", "Staff", "Simulation"]
+      ? ["Overview", "Wards", "Patients", "Staff"]
       : [
           "Overview",
           "Patients",
@@ -45,11 +39,19 @@ export default function Chrome({
           "Handover",
           "Ward",
           "Analytics",
+          "Shift",
         ];
   const items: SymbolName[] = [...primary, "Profile", "Settings"];
   const links = items.map((name) => ({
     name,
-    label: name === "Ward" ? "Digital ward" : name,
+    label:
+      name === "Shift"
+        ? role === "Nurse"
+          ? "Shift management"
+          : "My shift"
+        : name === "Ward"
+          ? "Digital ward"
+          : name,
     href: name === "Overview" ? base || "/" : base + "/" + name.toLowerCase(),
   }));
   const active = links.find(
@@ -123,10 +125,12 @@ export default function Chrome({
           {links.slice(primary.length).map(navItem)}
         </nav>
         <div className="rail-end">
-          <Link href="/login" title="Exit demo" aria-label="Exit demo">
-            <SymbolIcon name="Exit" />
-            <span>Exit demo</span>
-          </Link>
+          <form action={logout}>
+            <button title="Log out" aria-label="Log out">
+              <SymbolIcon name="Exit" />
+              <span>Log out</span>
+            </button>
+          </form>
           <button
             title="Toggle sidebar"
             aria-label={
@@ -199,7 +203,9 @@ export default function Chrome({
         <Overlay title="Navigation" close={close}>
           <nav className="more-nav">
             {links.map(navItem)}
-            <Link href="/login">Exit demo</Link>
+            <form action={logout}>
+              <button>Log out</button>
+            </form>
           </nav>
         </Overlay>
       )}
@@ -213,12 +219,9 @@ export default function Chrome({
             <button
               className="text-action"
               disabled={!count}
-              onClick={() => {
-                const at = feed[0].at;
-                mark(at);
-                try {
-                  localStorage.setItem(key, String(at));
-                } catch {}
+              onClick={async () => {
+                const error = await accountSettings(actorId, { seen: true });
+                if (error) notify(error);
               }}
             >
               Mark all read
@@ -230,7 +233,8 @@ export default function Chrome({
               className="command-row"
               onClick={() => {
                 close();
-                if (e.kind === "simulation") router.push("/admin/simulation");
+                if (e.kind === "shift") router.push(base + "/shift");
+                else if (e.kind === "staff") router.push("/admin/staff");
                 else open(e.kind === "case" ? "case" : "review", e.id);
               }}
             >

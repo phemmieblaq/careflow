@@ -1,0 +1,24 @@
+.security-form input {
+  width: 100%;
+  border: 1px solid #bbcbd8;
+  padding: 12px;
+  border-radius: 10px;
+}
+.security-form label {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+.security-form .cf-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #095b92;
+  color: white;
+  padding: 12px;
+  border-radius: 10px;
+}
+.security-form .cf-submit:disabled {
+  opacity: 0.6;
+}

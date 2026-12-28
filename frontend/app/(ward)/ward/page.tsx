@@ -25,7 +25,7 @@ export default function Ward() {
         <div>
           <h1>Digital ward</h1>
           <p>
-            {ward} · {patients.length} assigned patients
+            {ward} · {patients.length} ward patients
           </p>
         </div>
         <div className="segments">
@@ -109,7 +109,7 @@ export default function Ward() {
           </button>
         ))}
       </div>
-      {!patients.length && <p>No assigned patients.</p>}
+      {!patients.length && <p>No ward patients.</p>}
       {selected && <PatientDrawer id={selected} close={() => pick("")} />}
     </div>
   );

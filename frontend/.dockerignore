@@ -2,3 +2,10 @@ node_modules
 .next
 .env*.local
 .git
+.env*
+.npmrc
+*.pem
+*.key
+*.tsbuildinfo
+test-results
+playwright-report

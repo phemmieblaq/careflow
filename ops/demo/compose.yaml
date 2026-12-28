@@ -1,0 +1,28 @@
+services:
+  k6:
+    profiles: [benchmark]
+  web:
+    image: careflow-frontend:${LOAD_TAG:?}
+    pull_policy: never
+    environment:
+      CAREFLOW_API_URL: http://api:4000
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [default, edge]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/login').then(r=>process.exit(+!r.ok))"]
+      interval: 3s
+      timeout: 6s
+      retries: 20
+  tunnel:
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: tunnel --no-autoupdate --protocol http2 --url http://web:3000
+    networks: [edge, outbound]
+    depends_on:
+      web: {condition: service_healthy}
+networks:
+  edge:
+    internal: true
+  outbound: {}

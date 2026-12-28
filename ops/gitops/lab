@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+state="$PWD/ops/.state"
+export KUBECONFIG="$state/k3d-config"
+repo="$state/gitops/main"
+fail() { echo "$*" >&2; exit 1; }
+cluster() { kubectl --context k3d-careflow-stage "$@"; }
+k() { cluster -n careflow-gitops "$@"; }
+argo() { cluster -n argocd "$@"; }
+src() { cluster -n careflow-source "$@"; }
+source ops/helm/release.sh
+g() {
+  [[ -d $repo/.git ]] || fail "Run up first"
+  git -C "$repo" -c user.name=CareFlow -c user.email=lab@careflow.invalid -c commit.gpgsign=false "$@"
+}
+publish() {
+  g bundle create "$state/gitops/chart.bundle" main
+  src create configmap chart-source --from-file="$state/gitops/chart.bundle" --dry-run=client -o yaml | src apply -f -
+  src apply -f ops/gitops/source.yaml
+  src rollout restart deployment/chart-git
+  src rollout status deployment/chart-git --timeout=90s
+  argo apply -f ops/gitops/application.yaml
+  argo annotate application careflow argocd.argoproj.io/refresh=hard --overwrite
+}
+verify() {
+  local expected revision live count
+  expected=$(awk '/replicas:/ {print $2}' "$repo/careflow/lab.yaml")
+  revision=$(g rev-parse HEAD)
+  for ((i=0; i<75; i++)); do
+    live=$(argo get application careflow -o jsonpath='{.status.sync.revision} {.status.sync.status} {.status.health.status}')
+    count=$(k get deployment careflow-frontend --ignore-not-found -o jsonpath='{.spec.replicas} {.status.readyReplicas}')
+    if [[ $live == "$revision Synced Healthy" && $count == "$expected $expected" ]]; then
+      k exec deployment/careflow-frontend -- node -e '
+        (async () => {
+          for (const url of ["http://127.0.0.1:3000/login","http://careflow-backend:4000/api/db-health"]) {
+            const response = await fetch(url, {signal: AbortSignal.timeout(5000)})
+            if (response.status !== 200) throw Error(url)
+          }
+        })().catch(e => {console.error(e);process.exit(1)})'
+      echo "$live, $expected frontend ready, login and DB checks passed"
+      return
+    fi
+    if (( i > 0 && i % 15 == 0 )) && [[ $live != "$revision "* ]]; then
+      argo annotate application careflow argocd.argoproj.io/refresh=hard --overwrite
+    fi
+    sleep 2
+  done
+  argo get application careflow -o jsonpath='{.status.conditions}'
+  fail "Expected $revision, saw $live with replicas $count"
+}
+rollback() {
+  [[ $(g log -1 --format=%s) == "Drill scale to two" && -z $(g status --porcelain) ]] || fail "Expected clean drill commit"
+  g revert --no-edit HEAD
+  publish
+  verify
+}
+case ${1:-} in
+ up)
+  argo get statefulset argocd-application-controller >/dev/null
+  docker build -t careflow-git:lab-v1 ops/gitops
+  platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
+  docker image save --platform "$platform" careflow-git:lab-v1 |
+    docker exec -i k3d-careflow-stage-server-0 ctr -n k8s.io images import --platform "$platform" -
+  prepare careflow-gitops
+  cluster create namespace careflow-source --dry-run=client -o yaml | cluster apply -f -
+  if [[ ! -d $repo/.git ]]; then
+    chart=$(ops/helmctl package | tail -1)
+    mkdir -p "$repo"
+    tar xzf "$chart" -C "$repo" careflow/Chart.yaml careflow/values.yaml careflow/values.schema.json careflow/templates/apps.yaml careflow/templates/database.yaml careflow/sql/schema.sql careflow/sql/grants.sql
+    printf 'webUrl: http://localhost:3700\nfrontend:\n  replicas: 1\n' > "$repo/careflow/lab.yaml"
+    "$state/bin/helm" template careflow "$repo/careflow" -f "$repo/careflow/lab.yaml" >/dev/null
+    git init -b main "$repo"
+    g add careflow
+    g commit -m "Deploy local CareFlow chart"
+  fi
+  publish
+  verify ;;
+ check) verify ;;
+ publish) publish; verify ;;
+ rollback) rollback ;;
+ drill)
+  verify
+  [[ -z $(g status --porcelain) ]] && grep -qx '  replicas: 1' "$repo/careflow/lab.yaml" || fail "Expected clean single replica baseline"
+  echo "Testing automatic repair of manual scaling"
+  k scale deployment/careflow-frontend --current-replicas=1 --replicas=2
+  verify
+  printf 'webUrl: http://localhost:3700\nfrontend:\n  replicas: 2\n' > "$repo/careflow/lab.yaml"
+  g commit -m "Drill scale to two" -- careflow/lab.yaml
+  publish
+  verify
+  rollback ;;
+ status) argo get application careflow; k get deploy,sts,pvc ;;
+ serve) k port-forward service/careflow-frontend 3700:3000 ;;
+ *) fail "Use up, check, publish, drill, rollback, status or serve" ;;
+esac

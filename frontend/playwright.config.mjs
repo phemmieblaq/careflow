@@ -5,9 +5,9 @@ export default defineConfig({
   workers: 1,
   expect: { timeout: 10000 },
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: process.env.CAREFLOW_TEST_URL ?? "http://localhost:3000",
     channel: "chrome",
     reducedMotion: "reduce",
-    trace: "retain-on-failure",
+    trace: "off",
   },
 });

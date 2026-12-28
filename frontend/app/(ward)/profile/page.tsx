@@ -1,4 +1,5 @@
 "use client";
+import { logout } from "@/app/(auth)/login/actions";
 import Link from "next/link";
 import { useWard } from "@/components/ward/context";
 export default function Profile() {
@@ -8,10 +9,6 @@ export default function Profile() {
       <h1>My profile</h1>
       <section className="panel stack">
         <h2>{actor}</h2>
-        <p>
-          Demo staff profile · Switch roles using the controls at the top of the
-          page.
-        </p>
         <div className="facts">
           <div>
             Role<strong>{role}</strong>
@@ -20,7 +17,7 @@ export default function Profile() {
             Location<strong>{ward}</strong>
           </div>
           <div>
-            {role === "Admin" ? "Access" : "Assigned patients"}
+            {role === "Admin" ? "Access" : "Ward patients"}
             <strong>
               {role === "Admin" ? "Directory only" : patients.length}
             </strong>
@@ -30,7 +27,12 @@ export default function Profile() {
           <Link className="text-action" href={base + "/settings"}>
             Preferences
           </Link>
-          <Link href="/login">Exit demo</Link>
+          <Link className="text-action" href="/security">
+            Change password and sessions
+          </Link>
+          <form action={logout}>
+            <button>Log out</button>
+          </form>
         </div>
       </section>
     </div>

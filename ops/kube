@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+state="$PWD/ops/.state"
+cluster=careflow-lab
+export KUBECONFIG="$state/kind-config" KIND_EXPERIMENTAL_PROVIDER=docker
+export PATH="$state/bin:$PATH"
+k() { kubectl --context "kind-$cluster" --namespace careflow "$@"; }
+fail() { echo "$*" >&2; exit 1; }
+create() {
+  mkdir -p "$state/bin"
+  if ! command -v kind >/dev/null; then
+    GOBIN="$state/bin" go install sigs.k8s.io/kind@v0.30.0
+  fi
+  local clusters
+  clusters=$(kind get clusters)
+  if grep -Fxq "$cluster" <<< "$clusters"; then
+    [[ -s $KUBECONFIG ]] || fail "Cluster exists without its local config. Check ownership before reconnecting."
+  else
+    kind create cluster --name "$cluster" --image kindest/node:v1.35.0 --config ops/kubernetes/kind.yaml --wait 180s
+  fi
+  k wait --for=condition=Ready node --all --timeout=180s
+}
+keys() {
+  local secret existing volume password mfa
+  for secret in db-owner app-keys; do
+    existing=$(k get secret "$secret" --ignore-not-found -o name)
+    [[ -z $existing ]] || continue
+    volume=$(k get pvc data-postgres-0 --ignore-not-found -o name)
+    [[ -z $volume ]] || fail "Restore missing $secret before using an existing database."
+    password=$(openssl rand -hex 32)
+    if [[ $secret == db-owner ]]; then
+      echo "password=$password"
+    else
+      mfa=$(openssl rand -hex 32)
+      echo "DB_PASSWORD=$password"
+      echo "CAREFLOW_MFA_KEY=$mfa"
+    fi | k create secret generic "$secret" --from-env-file=/dev/stdin
+  done
+}
+ready() { k rollout status "$1" --timeout=240s; }
+deploy() {
+  local tag=$1 app
+  [[ $tag =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,126}$ ]] || fail "Invalid release tag"
+  docker image inspect postgres:18 >/dev/null 2>&1 || docker pull postgres:18
+  # Docker Desktop can have a multi-platform index but only the host layers.
+  local platform image
+  platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
+  for image in postgres:18 "careflow-backend:$tag" "careflow-frontend:$tag"; do
+    echo "Importing $image for $platform"
+    docker image save --platform "$platform" "$image" |
+      docker exec -i "$cluster-control-plane" ctr -n k8s.io images import --platform "$platform" -
+  done
+  k create namespace careflow --dry-run=client -o yaml | k apply -f -
+  keys
+  k create configmap database-init --from-file=10-schema.sql=Database/careflow_schema.sql \
+    --from-file=20-grants.sql=ops/grants.sql --dry-run=client -o yaml | k apply -f -
+  k apply -f ops/kubernetes/database.yaml
+  ready statefulset/postgres
+  for app in backend frontend; do
+    sed "s/:RELEASE_TAG$/:$tag/" "ops/kubernetes/$app.yaml" | k apply -f -
+    ready "deployment/$app"
+  done
+}
+check() {
+  curl --fail --silent --show-error --max-time 15 http://127.0.0.1:3400/login -o /dev/null
+  k exec deployment/frontend -- node --input-type=module -e '
+    import assert from "node:assert/strict";
+    const api = process.env.CAREFLOW_API_URL;
+    assert.equal((await (await fetch(api+"/api/db-health")).json()).status,"connected");
+    assert.equal((await fetch(api+"/api/me")).status,401);
+  '
+  k exec deployment/backend -- node --input-type=module -e '
+    import {pool} from "./dist/config/db.js";
+    import assert from "node:assert/strict";
+    assert.equal((await pool.query("select current_user")).rows[0].current_user,"careflow_app");
+    await pool.query("select 1 from patients, handover_notes limit 0");
+    await pool.end();
+  '
+  echo "Login, internal API, authentication boundary and database passed"
+}
+case ${1:-} in
+  up)
+    tag=${2:-}
+    if [[ -z $tag ]]; then read -r tag _ < "$state/versions"; fi
+    create
+    deploy "$tag"
+    check;;
+  scale)
+    [[ ${2:-} =~ ^(frontend|backend)$ && ${3:-} =~ ^[1-4]$ ]] || fail "Usage: ops/kube scale frontend|backend 1-4"
+    k scale "deployment/$2" --replicas="$3"
+    ready "deployment/$2"
+    check;;
+  drill) source ops/kubernetes/drill.sh;;
+  restart)
+    k rollout restart deployment/frontend
+    ready deployment/frontend
+    check;;
+  status) k get deployments,statefulsets,pods,services,pvc;;
+  check) check;;
+  *) fail "Usage: ops/kube up [TAG] | status | check | drill | restart | scale";;
+esac

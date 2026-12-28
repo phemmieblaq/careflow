@@ -1,0 +1,87 @@
+name: CareFlow delivery checks
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      POSTGRES_USER: careflow_ci
+      POSTGRES_DB: careflow_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend
+      - name: Build API and check frontend
+        run: |
+          npm run build --prefix backend
+          cd frontend
+          npm run lint
+          npx next typegen
+          npx tsc --noEmit
+      - name: Generate disposable credentials
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "CAREFLOW_MFA_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Schema migrations and API integration
+        run: sh backend/tests/run.sh
+      - name: Browser journeys with isolated mail
+        run: npm run test:ui --prefix frontend
+      - if: always()
+        run: docker compose down
+
+  release-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify scanner and scan source before building
+        run: |
+          node --test ops/security/report.test.mjs
+          ops/security/scan self-test
+          ops/security/scan source
+      - name: Build the release images
+        run: |
+          ops/ctl init
+          export RELEASE_TAG="$GITHUB_SHA"
+          docker compose --env-file ops/.state/release.env -p careflow-release -f compose.release.yaml build
+      - name: Scan both release images
+        run: ops/security/scan images "$GITHUB_SHA"
+      - name: Start and smoke-test the scanned images
+        run: ops/ctl deploy "$GITHUB_SHA"
+      - name: Run isolated k6 smoke test on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: ops/load/run smoke
+      - name: Rehearse database recovery on synthetic records
+        run: |
+          export RELEASE_TAG="$GITHUB_SHA"
+          docker compose --env-file ops/.state/release.env -p careflow-release -f compose.release.yaml exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d careflow < Database/seeds/demo_data.sql
+          ops/ctl restore-test
+      - name: Rehearse application rollback
+        run: |
+          for service in frontend backend; do
+            docker tag "careflow-$service:$GITHUB_SHA" "careflow-$service:candidate-$GITHUB_SHA"
+          done
+          ops/ctl deploy "candidate-$GITHUB_SHA"
+          ops/ctl rollback
+          grep -q "^$GITHUB_SHA " ops/.state/versions
+          ops/ctl check

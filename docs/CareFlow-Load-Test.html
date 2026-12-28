@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CareFlow | API performance</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;color:#102d49;background:#f3f8fc;margin:0}
+main{max-width:970px;margin:auto;padding:4vw}header,section{background:white;border-radius:18px;margin:18px 0;padding:clamp(16px,3vw,34px);break-inside:avoid}
+header{background:#102d49;color:white}header b{color:#6defdc;letter-spacing:.15em}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.04em;line-height:1.2}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:10px 5px;border-bottom:1px solid #d6e2ec;text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}small{color:#49647d}div{overflow:auto}
+.bar{display:grid;grid-template-columns:72px 1fr 90px;align-items:center;gap:8px;margin:5px 0}
+i{display:block;height:12px;border-radius:6px;background:#0c8d86}.bar strong{text-align:right}h3{font-size:16px;margin:16px 0 4px}
+@media print{body{background:white;font-size:12px}main{padding:0}section,header{padding:12px;margin:5px 0}section:nth-of-type(3){break-before:page}*{print-color-adjust:exact}}
+</style><main><header><b>CAREFLOW / PERFORMANCE</b><h1>Ward API under load</h1>Local Docker · k6 · PostgreSQL 18 · Synthetic records</header>
+<section><h2>Workload results</h2><div><table><thead><tr><th>Staff</th><th>Duration</th><th>Requests</th><th>Req/s</th><th>Failed</th><th>Sent</th><th>Reviewed</th><th>Pending</th><th>Result</th></tr></thead><tbody>
+<tr><td>2</td><td>12s</td><td>30</td><td>2.50</td><td>0</td><td>3</td><td>3</td><td>0</td><td>PASS</td></tr><tr><td>10</td><td>45s</td><td>555</td><td>12.33</td><td>0</td><td>57</td><td>55</td><td>2</td><td>PASS</td></tr><tr><td>30</td><td>60s</td><td>2269</td><td>37.82</td><td>0</td><td>233</td><td>232</td><td>1</td><td>PASS</td></tr>
+</tbody></table></div><small>Reviews counted at shutdown. A handover sent near the end can still be pending.</small></section>
+<section><h2>95th percentile response time</h2><p>95% of requests completed within the displayed time. Shorter bars are faster.</p>
+<h3>Ward overview</h3><div class="bar"><span>2 staff</span><i style="width:39.241228782658865%"></i><strong>14.1 ms</strong></div><div class="bar"><span>10 staff</span><i style="width:35.81882635064717%"></i><strong>12.8 ms</strong></div><div class="bar"><span>30 staff</span><i style="width:30.15984016265428%"></i><strong>10.8 ms</strong></div><h3>Send handover</h3><div class="bar"><span>2 staff</span><i style="width:22.67463141497832%"></i><strong>8.1 ms</strong></div><div class="bar"><span>10 staff</span><i style="width:34.32596787996845%"></i><strong>12.3 ms</strong></div><div class="bar"><span>30 staff</span><i style="width:100%"></i><strong>35.9 ms</strong></div><h3>Review handover</h3><div class="bar"><span>2 staff</span><i style="width:19.434078303291958%"></i><strong>7.0 ms</strong></div><div class="bar"><span>10 staff</span><i style="width:12.919364230188414%"></i><strong>4.6 ms</strong></div><div class="bar"><span>30 staff</span><i style="width:11.159532421876763%"></i><strong>4.0 ms</strong></div></section>
+<section><h2>99th percentile response time</h2><div><table><thead><tr><th>Staff</th><th>Ward</th><th>Send</th><th>Review</th></tr></thead><tbody>
+<tr><td>2</td><td>22.4 ms</td><td>8.4 ms</td><td>7.2 ms</td></tr><tr><td>10</td><td>84.5 ms</td><td>26.2 ms</td><td>7.7 ms</td></tr><tr><td>30</td><td>135.0 ms</td><td>94.7 ms</td><td>9.5 ms</td></tr>
+</tbody></table></div></section>
+<section><h2>Container samples</h2><h3>2 staff · secure-v2 · 2026-12-27</h3>api peak sampled CPU 73.2% · memory 46.5 MiB · 5 samples<br>db peak sampled CPU 10.0% · memory 119.7 MiB · 5 samples<h3>10 staff · secure-v2 · 2026-12-27</h3>api peak sampled CPU 105.3% · memory 161.7 MiB · 18 samples<br>db peak sampled CPU 14.7% · memory 115.7 MiB · 18 samples<h3>30 staff · secure-v2 · 2026-12-27</h3>api peak sampled CPU 112.0% · memory 162.5 MiB · 25 samples<br>db peak sampled CPU 35.5% · memory 119.1 MiB · 25 samples
+<p><small>Periodic samples include setup. Docker reports 100% CPU per fully used core.</small></p></section>
+<section><h2>How to interpret this run</h2>
+<p>Distinct HCA and nurse accounts signed in sequentially before load started. Each staff member read a two-patient ward with 0.5–1.5 seconds between iterations. HCAs sent handovers every fourth iteration. Nurses reviewed pending notes.</p>
+<p>Targets per operation were p95 below 500 ms and p99 below 1 second. Every response check must pass. Throughput uses the scheduled duration and excludes setup.</p>
+<p>These results cover an isolated API and memory-backed database. They do not establish a maximum user count or predict browser, TLS or cloud performance.</p></section></main></html>

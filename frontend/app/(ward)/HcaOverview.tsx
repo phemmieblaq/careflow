@@ -1,4 +1,7 @@
 "use client";
+import { schedule, severity } from "@/lib/clinical";
+import { latest, current } from "@/lib/demo/records";
+import ShiftOverview from "@/components/dashboard/ShiftOverview";
 import { Spark } from "@/components/workspace/Trend";
 import { counts, hour } from "@/lib/demo/activity";
 import Link from "next/link";
@@ -18,8 +21,16 @@ export default function Overview() {
   const samples = Array.from({ length: 9 }, (_, i) =>
     counts(data, ids, cases, notes, actorId, now - (8 - i) * hour),
   );
+  const openCases = cases.filter((c) => c.events.at(-1)?.stage !== "Closed");
+  const followups = patients.map((p) =>
+    schedule(latest(data, p.id)[0], current(data, p.id)),
+  );
+  const overdue = followups.filter(
+    (d) => d != null && d > 0 && d <= now,
+  ).length;
+  const continuous = followups.filter((d) => d === 0).length;
   const metrics = [
-    ["Group2Regular1", patients.length, "Assigned patients", "patients"],
+    ["Group2Regular1", patients.length, "Ward patients", "patients"],
     [
       "AlertRegular",
       cases.filter((c) => c.events.at(-1)?.stage !== "Closed").length,
@@ -41,6 +52,20 @@ export default function Overview() {
   ] as const;
   return (
     <>
+      <ShiftOverview />
+      {(role === "Nurse" || overdue > 0 || continuous > 0) && (
+        <Link className="news-overview" href={base + "/escalations"}>
+          <strong>Clinical reviews →</strong>
+          <span>
+            {openCases.filter((c) => severity(c) === 4).length} emergency
+          </span>
+          <span>
+            {openCases.filter((c) => severity(c) === 3).length} urgent
+          </span>
+          <span>{overdue} overdue observations</span>
+          <span>{continuous} continuous monitoring</span>
+        </Link>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-5 mb-5 lg:mb-8">
         {metrics.map(([asset, value, label, to], i) => (
           <SummaryCard
@@ -65,7 +90,11 @@ export default function Overview() {
         ))}
       </div>
       <div className="hca-columns">
-        <PatientTable patients={patients} base={base} />
+        <PatientTable
+          defaultActiveOnly={false}
+          patients={patients}
+          base={base}
+        />
         <div className="stack">
           {role === "Nurse" && (
             <section className="panel">

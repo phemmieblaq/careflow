@@ -15,3 +15,14 @@ dist/
 
 # Logs
 *.log
+# Local release secrets and database dumps
+/ops/.state/
+*.dump
+
+# Terraform working data, private inputs and saved plans
+**/.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.*log

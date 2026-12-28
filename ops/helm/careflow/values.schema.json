@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["imageTag", "pullPolicy", "webUrl", "frontend", "backend", "appResources", "database"],
+  "properties": {
+    "imageTag": {"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]{0,126}$"},
+    "pullPolicy": {"enum":["Never","IfNotPresent","Always"]},
+    "gateway": {
+      "type":"object",
+      "additionalProperties":false,
+      "required":["enabled","image","certificateRevision"],
+      "properties":{
+        "enabled":{"type":"boolean"},
+        "image":{"type":"string","minLength":1},
+        "certificateRevision":{"type":"string"}
+      }
+    },
+    "webUrl": {"type":"string","pattern":"^https?://[^ ]+$"},
+    "frontend": {"$ref":"#/definitions/app"},
+    "backend": {"$ref":"#/definitions/app"},
+    "appResources": {"type":"object"},
+    "database": {
+      "type":"object",
+      "additionalProperties":false,
+      "required":["image","storage","resources"],
+      "properties":{
+        "image":{"type":"string","minLength":1},
+        "storage":{"type":"string","pattern":"^[1-9][0-9]*(Mi|Gi|Ti)$"},
+        "resources":{"type":"object"}
+      }
+    }
+  },
+  "definitions":{
+    "app":{
+      "type":"object",
+      "additionalProperties":false,
+      "required":["repository","replicas"],
+      "properties":{
+        "repository":{"type":"string","minLength":1},
+        "replicas":{"type":"integer","minimum":1}
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+tag=${2:-arm-lab-v2}
+[[ $tag =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,126}$ ]] || exit 2
+images=("careflow-backend:$tag" "careflow-frontend:$tag")
+verify() {
+  for image in "${images[@]}"; do
+    [[ $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image") == linux/arm64 ]] || exit 1
+  done
+  ops/k3s/probe-arm "${images[0]}" http://127.0.0.1:4000/api/health
+  ops/k3s/probe-arm "${images[1]}" http://127.0.0.1:3000/login
+  ops/security/scan images "$tag"
+}
+case ${1:-} in
+  build)
+    for app in backend frontend; do
+      docker buildx build --platform linux/arm64 --load --provenance=false \
+        -f "$app/Dockerfile.release" -t "careflow-$app:$tag" "$app"
+    done
+    verify;;
+  check) verify;;
+  bundle)
+    verify
+    archive=$(ops/helmctl package | tail -1)
+    dir=$(mktemp -d "$PWD/ops/.state/arm.XXXXXXXX")
+    cp "$archive" "$dir/careflow.tgz"
+    cp ops/k3s/install-node ops/helm/release.sh "$dir/"
+    echo "$tag" > "$dir/image-tag"
+    docker image save --platform linux/arm64 -o "$dir/images.tar" "${images[@]}"
+    cd "$dir"
+    curl -fsSL --retry 3 https://get.helm.sh/helm-v3.19.0-linux-arm64.tar.gz -o helm.tgz
+    echo '440cf7add0aee27ebc93fada965523c1dc2e0ab340d4348da2215737fc0d76ad  helm.tgz' | shasum -a 256 -c -
+    tar -xzf helm.tgz --strip-components 1 linux-arm64/helm
+    unlink helm.tgz
+    shasum -a 256 helm images.tar careflow.tgz install-node image-tag release.sh > SHA256SUMS
+    echo "Local bundle: $dir";;
+  *) echo "Usage: ops/k3s/arm build|check|bundle [tag]" >&2; exit 2;;
+esac

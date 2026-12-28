@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+state=ops/.state
+mkdir -p "$state"
+fail() { echo "$*" >&2; exit 1; }
+cmd=${1:-help}
+if [[ $cmd == init ]]; then
+  [[ ! -e $state/release.env ]] || fail "Already initialized"
+  volumes=$(docker volume ls --format '{{.Name}}')
+  if grep -Fxq careflow-release_data <<< "$volumes"; then
+    fail "Existing volume. Recover the matching release.env first."
+  fi
+  for key in DB APP MFA; do
+    secret=$(openssl rand -hex 32)
+    printf 'RELEASE_%s_SECRET=%s\n' "$key" "$secret"
+  done > "$state/env.tmp"
+  mv "$state/env.tmp" "$state/release.env"
+  exit
+fi
+[[ -f $state/release.env ]] || fail "Run ops/ctl init first"
+unset RELEASE_DB_SECRET RELEASE_APP_SECRET RELEASE_MFA_SECRET
+current=initial
+if [[ -f $state/versions ]]; then read -r current previous < "$state/versions"; fi
+export RELEASE_TAG=$current
+dc() { docker compose --env-file "$state/release.env" -p careflow-release -f compose.release.yaml "$@"; }
+db() { dc exec -T db "$@"; }
+smoke() {
+  local service id image
+  for service in frontend backend; do
+    id=$(dc ps -q "$service") || return 1
+    image=$(docker inspect --format '{{.Config.Image}}' "$id") || return 1
+    [[ $image == "careflow-$service:$RELEASE_TAG" ]] || return 1
+    echo "Running $image"
+  done
+  curl -fsS --max-time 10 http://127.0.0.1:3300/login -o /dev/null || return 1
+  dc exec -T frontend node --input-type=module <<'JS' || return 1
+import assert from 'node:assert/strict'
+assert.notEqual(process.getuid(),0)
+const result = await fetch(process.env.CAREFLOW_API_URL+'/api/db-health',{signal:AbortSignal.timeout(5000)})
+assert.equal((await result.json()).status,'connected')
+JS
+  dc exec -T backend node --input-type=module <<'JS'
+import {pool} from './dist/config/db.js'
+import assert from 'node:assert/strict'
+assert.notEqual(process.getuid(),0)
+assert.equal((await fetch('http://127.0.0.1:4000/api/me')).status,401)
+const {rows:[role]}=await pool.query("select current_user, current_setting('is_superuser') as elevated")
+assert.equal(role.current_user,'careflow_app')
+assert.equal(role.elevated,'off')
+await pool.query('select 1 from handover_notes, patients limit 0')
+await pool.end()
+console.log('Login, API authentication boundary and database access passed')
+JS
+}
+start() {
+  RELEASE_TAG=$1
+  dc up -d --no-build --pull never --wait --wait-timeout 150 && smoke
+}
+deploy() {
+  if ! start "$1"; then
+    if [[ $current != initial ]]; then
+      echo "Deploy failed. Restoring $current" >&2
+      start "$current" || fail "Recovery failed. Inspect ops/ctl status"
+    fi
+    fail "Release failed"
+  fi
+  echo "$1 $current" > "$state/versions.tmp"
+  mv "$state/versions.tmp" "$state/versions"
+}
+backup() {
+  dump="$state/$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
+  db pg_dump -U postgres -Fc careflow > "$dump.tmp"
+  mv "$dump.tmp" "$dump"
+  echo "$dump"
+}
+case "$cmd" in
+  release|deploy)
+    [[ ${2:-} =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,126}$ && $2 != initial ]] || fail "Supply a unique tag"
+    [[ $2 != "$current" ]] || fail "Already running $current"
+    RELEASE_TAG=$2
+    for service in frontend backend; do
+      if docker image inspect "careflow-$service:$2" >/dev/null 2>&1; then
+        [[ $cmd == deploy ]] || fail "Tag already exists"
+      else
+        [[ $cmd == release ]] || fail "Missing local image for $service"
+      fi
+    done
+    if [[ $cmd == release ]]; then dc build; fi
+    dc pull db --policy missing
+    deploy "$2";;
+  rollback)
+    [[ ${previous:-initial} != initial ]] || fail "No previous release"
+    deploy "$previous";;
+  status) dc ps;;
+  check) smoke;;
+  stop) dc stop;;
+  start) [[ $current != initial ]] || fail 'Deploy a release first'; start "$current";;
+  backup) backup;;
+  restore-test)
+    backup
+    scratch="restore_$(openssl rand -hex 8)"
+    db createdb -U postgres "$scratch"
+    trap 'db dropdb -U postgres "$scratch"' EXIT
+    db pg_restore -U postgres --exit-on-error -d "$scratch" < "$dump"
+    counts() {
+      db psql -XAt -U postgres -d "$1" -v ON_ERROR_STOP=1 <<'SQL'
+SET ROLE careflow_app;
+SELECT (SELECT count(*) FROM patients), (SELECT count(*) FROM handover_notes),
+       (SELECT count(*) FROM users), (SELECT count(*) FROM wards);
+SQL
+    }
+    source_counts=$(counts careflow)
+    restored_counts=$(counts "$scratch")
+    [[ $restored_counts == "$source_counts" ]] || fail "Row counts differ. Retry without concurrent writes."
+    echo "Restore verified for patients, handovers, users and wards";;
+  *) fail 'Usage: ops/ctl init | release TAG | deploy TAG | status | check | rollback | backup | restore-test | stop | start';;
+esac

@@ -21,6 +21,8 @@ export const fields = [
   ["Temperature", "°C", 25, 45],
 ] as const;
 export type Observation = {
+  obsId?: string;
+  clinical?: import("../clinical").Score;
   at: number;
   patient: string;
   by: string;
@@ -37,11 +39,15 @@ export const stages = [
   "Closed",
 ] as const;
 export type Review = {
+  priority?: string;
   id: string;
   patient: string;
   reason: string;
   run?: string;
   events: {
+    eventId?: string;
+    observationId?: string;
+    trigger?: string;
     by: string;
     at: number;
     stage: (typeof stages)[number];
@@ -66,7 +72,16 @@ export type Simulation = {
   next: number;
   state: "Running" | "Paused" | "Stopped" | "Complete";
 };
+export type PrivateDraft = {
+  patient_code: string;
+  revision: string;
+  note: string;
+  source: string | null;
+  event_id: string | null;
+  updated_at: string;
+};
 export type Records = {
+  drafts?: PrivateDraft[];
   version: number;
   wards: string[];
   staff: Staff[];
@@ -170,22 +185,20 @@ export function seed(): Records {
       });
     return c;
   });
-  const notes: Note[] = people
-    .slice(0, 4)
-    .map((p, i) => ({
-      id: uid(),
-      patient: p.id,
-      from: staff[i % 2].id,
-      to: staff[1 - (i % 2)].id,
-      at: now - (i + 1) * 3600000,
-      body: [
-        "Review requested during the morning round.",
-        "Observation history updated.",
-        "Handover from the previous shift.",
-        "Review recorded in the case history.",
-      ][i],
-      drafted: false,
-    }));
+  const notes: Note[] = people.slice(0, 4).map((p, i) => ({
+    id: uid(),
+    patient: p.id,
+    from: staff[i % 2].id,
+    to: staff[1 - (i % 2)].id,
+    at: now - (i + 1) * 3600000,
+    body: [
+      "Review requested during the morning round.",
+      "Observation history updated.",
+      "Handover from the previous shift.",
+      "Review recorded in the case history.",
+    ][i],
+    drafted: false,
+  }));
   return {
     version: 0,
     staff,

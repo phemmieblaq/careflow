@@ -1,237 +1,291 @@
 "use client";
 import { useState } from "react";
 import { useWard } from "@/components/ward/context";
-import { save } from "@/lib/demo/store";
-import { uid } from "@/lib/demo/records";
+import SessionControls from "@/components/auth/SessionControls";
 import Button from "@/components/ui/Button";
 import SearchInput from "@/components/ui/SearchInput";
+import { editDirectory } from "../account";
 
 export default function Directory({
   kind,
 }: {
   kind: "wards" | "patients" | "staff";
 }) {
-  const { data, notify } = useWard();
-  const [query, set] = useState(""),
-    [editing, edit] = useState(""),
-    [issue, report] = useState("");
+  const { directory, actorId, notify } = useWard();
+  const [query, search] = useState("");
+  const [editing, edit] = useState("");
+  const [issue, report] = useState("");
+  const [pending, setPending] = useState(false);
+  if (!directory) return null;
   const wards = kind === "wards",
-    patients = kind === "patients";
-  const noun = wards ? "ward" : patients ? "patient" : "staff member";
-  const list = wards
-    ? data.wards.map((name) => ({ id: name, name, ward: name, active: true }))
-    : patients
-      ? data.people
-      : data.staff;
-  const selected = list.find((p) => p.id === editing);
-  const rows = list.filter((p) =>
-    [p.name, p.ward, p.id]
-      .join(" ")
+    staff = kind === "staff";
+  const wardName = (id: string | null) =>
+    directory.wards.find((w) => w.id === id)?.name ?? "Unassigned";
+  const rows = wards
+    ? directory.wards.map((w) => ({
+        id: w.id,
+        name: w.name,
+        detail: w.is_active ? "Active" : "Inactive",
+      }))
+    : staff
+      ? [...directory.staff]
+          .sort(
+            (a, b) =>
+              Number(!b.is_active && !b.ward_id) -
+                Number(!a.is_active && !a.ward_id) ||
+              Date.parse(b.created_at) - Date.parse(a.created_at),
+          )
+          .map((s) => ({
+            id: s.id,
+            name: s.first_name + " " + s.last_name,
+            detail: [
+              s.email,
+              s.role.toUpperCase(),
+              wardName(s.ward_id),
+              s.is_active
+                ? "Active"
+                : s.ward_id
+                  ? "Disabled"
+                  : "Pending approval",
+            ].join(" · "),
+          }))
+      : directory.patients.map((p) => ({
+          id: p.patient_code,
+          name: p.first_name + " " + p.last_name,
+          detail: [
+            p.patient_code,
+            wardName(p.ward_id),
+            "Bed " + (p.bed ?? "unassigned"),
+            p.status,
+          ].join(" · "),
+        }));
+  const visible = rows.filter((r) =>
+    (r.name + " " + r.detail)
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
-  function submit(form: FormData, editor: HTMLFormElement) {
-    const name = String(form.get("name")).trim(),
-      ward = String(form.get("ward")),
-      bed = String(form.get("bed")).trim();
-    if (!name || (patients && !bed)) {
-      report("Complete the required fields.");
+  const patient = directory.patients.find((p) => p.patient_code === editing);
+  const member = directory.staff.find((s) => s.id === editing);
+  const ward = directory.wards.find((w) => w.id === editing);
+  const noun = wards ? "ward" : staff ? "staff account" : "patient";
+  function select(id: string) {
+    edit(id);
+    report("");
+  }
+  async function submit(el: HTMLFormElement) {
+    if (pending) return;
+    const form = new FormData(el);
+    const values = Object.fromEntries(form);
+    const payload = staff
+      ? { ...values, active: values.access === "active" }
+      : values;
+    setPending(true);
+    const message = await editDirectory(actorId, kind, editing, payload);
+    setPending(false);
+    if (message) {
+      report(message);
       return;
     }
-    if (
-      wards &&
-      data.wards.some(
-        (w) => w !== editing && w.toLowerCase() === name.toLowerCase(),
-      )
-    ) {
-      report("That ward already exists.");
-      return;
-    }
-    if (
-      patients &&
-      data.people.some(
-        (p) =>
-          p.active &&
-          p.id !== editing &&
-          p.ward === ward &&
-          p.bed.toLowerCase() === bed.toLowerCase(),
-      )
-    ) {
-      report("That bed is already assigned.");
-      return;
-    }
-    if (
-      save(data, (d) => {
-        if (wards) {
-          if (!selected) d.wards.push(name);
-          else {
-            d.wards = d.wards.map((n) => (n === editing ? name : n));
-            for (const p of [...d.staff, ...d.people])
-              if (p.ward === editing) p.ward = name;
-          }
-        } else if (patients) {
-          const p = d.people.find((p) => p.id === editing);
-          if (p) Object.assign(p, { name, ward, bed });
-          else
-            d.people.push({
-              name,
-              ward,
-              bed,
-              active: true,
-              id: "PT-" + (1076 + d.people.length),
-            });
-        } else {
-          const s = d.staff.find((s) => s.id === editing);
-          if (s) Object.assign(s, { name, ward });
-          else
-            d.staff.push({
-              name,
-              ward,
-              role: form.get("role") === "Nurse" ? "Nurse" : "HCA",
-              active: true,
-              id: uid(),
-            });
-        }
-      })
-    ) {
-      edit("");
-      report("");
-      editor.reset();
-      notify("Directory saved");
-      set("");
-    }
+    el.reset();
+    select("");
+    search("");
+    notify("Directory saved");
   }
   return (
     <>
       <h1 className="capitalize">{kind}</h1>
-      <p className="subtitle">
-        Demo assignments only · Separate from registered accounts
-      </p>
+      {staff && (
+        <p className="subtitle">
+          Review registered accounts and verify each role before granting
+          access.
+        </p>
+      )}
       <div className="directory">
         <section className="panel">
-          <SearchInput label={"Search " + kind} value={query} onChange={set} />
-          {rows.map((p) => (
-            <article className="spread record" key={p.id}>
+          <SearchInput
+            label={"Search " + kind}
+            value={query}
+            onChange={search}
+          />
+          {visible.map((r) => (
+            <article className="spread record" key={r.id}>
               <div>
-                <b>{p.name}</b>
-                <p>
-                  {wards
-                    ? data.people.filter((r) => r.ward === p.ward && r.active)
-                        .length + " active patients"
-                    : p.ward +
-                      ("bed" in p
-                        ? " · Bed " + p.bed + " · " + p.id
-                        : "role" in p
-                          ? " · " + p.role
-                          : "")}
-                  {!p.active && (patients ? " · Discharged" : " · Disabled")}
-                </p>
+                <b>{r.name}</b>
+                <p className="break-words">{r.detail}</p>
               </div>
-              <div className="actions">
-                <button
-                  className="text-action"
-                  onClick={() => {
-                    edit(p.id);
-                    report("");
-                    document
-                      .getElementById("editor")
-                      ?.scrollIntoView({ block: "center" });
-                  }}
-                >
-                  Edit
-                </button>
-                {!wards && (!patients || p.active) && (
-                  <button
-                    disabled={patients && data.simulation?.patient === p.id}
-                    onClick={() => {
-                      if (!confirm("Change the demo status of " + p.name + "?"))
-                        return;
-                      save(data, (d) => {
-                        const row = (patients ? d.people : d.staff).find(
-                          (r) => r.id === p.id,
-                        );
-                        if (row) row.active = !row.active;
-                      });
-                    }}
-                  >
-                    {patients ? "Discharge" : p.active ? "Disable" : "Enable"}
-                  </button>
-                )}
-              </div>
+              <button
+                className="text-action"
+                disabled={pending}
+                onClick={() => {
+                  select(r.id);
+                  document
+                    .getElementById("directory-editor")
+                    ?.scrollIntoView({ block: "nearest" });
+                }}
+              >
+                {staff ? "Manage" : "Edit"}
+              </button>
             </article>
           ))}
-          {!rows.length && <p className="empty">No matches.</p>}
+          {!visible.length && <p className="empty">No matches.</p>}
         </section>
-        <form
-          id="editor"
-          key={editing}
-          className="panel stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const el = e.currentTarget;
-            submit(new FormData(el), el);
-          }}
-        >
-          <h2>
-            {selected ? "Edit" : "Add"} {noun}
-          </h2>
-          <label>
-            Name
-            <input
-              required
-              name="name"
-              maxLength={80}
-              defaultValue={selected?.name}
-            />
-          </label>
-          {!wards && (
-            <label>
-              Assigned ward
-              <select name="ward" defaultValue={selected?.ward}>
-                {data.wards.map((w) => (
-                  <option key={w}>{w}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {patients && (
-            <label>
-              Bed
-              <input
-                required
-                name="bed"
-                maxLength={12}
-                defaultValue={
-                  selected && "bed" in selected ? String(selected.bed) : ""
-                }
-              />
-            </label>
-          )}
-          {kind === "staff" && !selected && (
-            <label>
-              Staff role
-              <select name="role">
-                <option>HCA</option>
-                <option>Nurse</option>
-              </select>
-            </label>
-          )}
-          {issue && <p role="alert">{issue}</p>}
-          <Button type="submit">
-            {selected ? "Save changes" : "Add " + noun}
-          </Button>
-          {selected && (
-            <button
-              type="button"
-              onClick={() => {
-                edit("");
-                report("");
+        <div id="directory-editor">
+          {staff && !member ? (
+            <section className="panel">
+              <h2>Account approval</h2>
+              <p>
+                Ask staff to request access through sign-up. Select Manage to
+                assign a ward, confirm the role and activate or disable an
+                account.
+              </p>
+            </section>
+          ) : (
+            <form
+              className="panel stack"
+              key={editing}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit(e.currentTarget);
               }}
             >
-              Cancel
-            </button>
+              <h2>
+                {editing ? "Edit" : "Add"} {noun}
+              </h2>
+              {wards ? (
+                <label>
+                  Ward name
+                  <input
+                    name="name"
+                    required
+                    maxLength={100}
+                    defaultValue={ward?.name}
+                  />
+                </label>
+              ) : (
+                <>
+                  {member ? (
+                    <>
+                      <strong>
+                        {member.first_name} {member.last_name}
+                      </strong>
+                      <p>{member.email}</p>
+                    </>
+                  ) : (
+                    <>
+                      <label>
+                        First name
+                        <input
+                          name="first"
+                          required
+                          maxLength={100}
+                          defaultValue={patient?.first_name}
+                        />
+                      </label>
+                      <label>
+                        Last name
+                        <input
+                          name="last"
+                          required
+                          maxLength={100}
+                          defaultValue={patient?.last_name}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label>
+                    Assigned ward
+                    <select
+                      required
+                      name="wardId"
+                      defaultValue={member?.ward_id ?? patient?.ward_id ?? ""}
+                    >
+                      <option value="">Select ward</option>
+                      {directory.wards
+                        .filter((w) => w.is_active)
+                        .map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {member ? (
+                    <>
+                      <label>
+                        Staff role
+                        <select name="role" defaultValue={member.role}>
+                          <option value="hca">HCA</option>
+                          <option value="nurse">Nurse</option>
+                        </select>
+                      </label>
+                      <label>
+                        Account access
+                        <select
+                          name="access"
+                          defaultValue={
+                            member.is_active ? "active" : "disabled"
+                          }
+                        >
+                          <option value="disabled">Disabled</option>
+                          <option value="active">Active</option>
+                        </select>
+                      </label>
+                      <small>
+                        Saving ends this staff member’s current sessions.
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <label>
+                        Bed
+                        <input
+                          name="bed"
+                          required
+                          maxLength={32}
+                          defaultValue={patient?.bed ?? ""}
+                        />
+                      </label>
+                      {patient && (
+                        <label>
+                          Status
+                          <select name="status" defaultValue={patient.status}>
+                            <option value="active">Active</option>
+                            <option value="discharged">Discharged</option>
+                            {patient.status === "archived" && (
+                              <option value="archived" disabled>
+                                Archived
+                              </option>
+                            )}
+                          </select>
+                        </label>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+              {issue && <p role="alert">{issue}</p>}
+              <Button disabled={pending} type="submit">
+                {pending ? "Saving…" : editing ? "Save changes" : "Add " + noun}
+              </Button>
+              {editing && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => select("")}
+                >
+                  Cancel
+                </button>
+              )}
+            </form>
           )}
-        </form>
+          {staff && member?.is_active && (
+            <SessionControls
+              key={"security-" + member.id}
+              target={member.id}
+              email={member.email}
+            />
+          )}
+        </div>
       </div>
     </>
   );

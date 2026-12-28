@@ -1,0 +1,21 @@
+{{- if .Values.gateway.enabled }}
+{{- range $target, $rule := dict "frontend" (dict "port" 3000 "sources" (list "gateway" "smoke")) "backend" (dict "port" 4000 "sources" (list "frontend" "smoke")) "postgres" (dict "port" 5432 "sources" (list "backend")) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $target }}
+spec:
+  podSelector:
+    matchLabels: {app: {{ $.Release.Name }}-{{ $target }}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: {{ $rule.port }}}
+      from:
+      {{- range $rule.sources }}
+        - podSelector:
+            matchLabels: {app: {{ $.Release.Name }}-{{ . }}}
+      {{- end }}
+{{ end }}
+{{- end }}

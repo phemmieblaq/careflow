@@ -1,4 +1,4 @@
-import { randomBytes, scrypt } from "node:crypto";
+import { hashPassword } from "./auth/password.js";
 import type { RequestHandler } from "express";
 import { pool } from "./config/db.js";
 
@@ -31,24 +31,7 @@ export const signup: RequestHandler = async (req, res) => {
   }
   hashing++;
   try {
-    const salt = randomBytes(16);
-    const key = await new Promise<Buffer>((resolve, reject) =>
-      scrypt(
-        password,
-        salt,
-        64,
-        { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 },
-        (err, result) => (err ? reject(err) : resolve(result)),
-      ),
-    );
-    const hash = [
-      "scrypt",
-      131072,
-      8,
-      1,
-      salt.toString("base64"),
-      key.toString("base64"),
-    ].join("$");
+    const hash = await hashPassword(password);
     await pool.query(
       `INSERT INTO users (first_name,last_name,email,password_hash,role,is_active)
  VALUES ($1,$2,$3,$4,$5,false) ON CONFLICT (email) DO NOTHING`,

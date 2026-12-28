@@ -1,9 +1,13 @@
+import type { Directory } from "@/lib/directory";
 import { createContext, useContext } from "react";
 import type { Records, Role, Person, Staff } from "@/lib/demo/records";
 import type { Patient } from "../dashboard/types";
 export type DialogKind =
   "observation" | "handover" | "flag" | "review" | "case";
 export type Ward = {
+  board: import("@/lib/shift").ShiftBoard | null;
+  directory: Directory | null;
+  seen: number;
   data: Records;
   now: number;
   role: Role;

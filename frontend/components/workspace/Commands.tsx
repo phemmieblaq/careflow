@@ -191,23 +191,29 @@ export function Commands({
   );
 }
 export function useFeed() {
-  const { actorId, patients, role, data } = useWard();
+  const { actorId, patients, role, directory, board } = useWard();
   const cases = useCases(),
     notes = useNotes();
   const name = (id: string) => patients.find((p) => p.id === id)?.name;
   if (role === "Admin")
-    return data.simulation
-      ? [
-          {
-            title: "Simulation · " + data.simulation.state,
-            body: data.simulation.step + " events generated",
-            at: data.simulation.next - 10000,
-            id: "simulation",
-            kind: "simulation",
-          },
-        ]
-      : [];
+    return (directory?.staff ?? [])
+      .filter((s) => !s.is_active && !s.ward_id)
+      .map((s) => ({
+        title: "Access request",
+        body: s.first_name + " " + s.last_name,
+        at: Date.parse(s.created_at),
+        id: s.id,
+        kind: "staff",
+      }))
+      .sort((a, b) => b.at - a.at);
   return [
+    ...(board?.events ?? []).map((e) => ({
+      id: "shift-" + e.id,
+      kind: "shift",
+      title: e.action,
+      body: [e.actor, e.patient && name(e.patient)].filter(Boolean).join(" · "),
+      at: Date.parse(e.created_at),
+    })),
     ...cases.flatMap((c) =>
       c.events.map((e) => ({
         title: name(c.patient) + " · " + e.stage,

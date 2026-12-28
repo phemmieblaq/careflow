@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+export OCI_CONFIG_FILE_PROFILE=CAREFLOW OCI_AUTH=SecurityToken
+export OCI_CLI_PROFILE=CAREFLOW OCI_CLI_AUTH=security_token OCI_CLI_REGION=uk-london-1
+export CHECKPOINT_DISABLE=1
+export work="$PWD/ops/.state/oci"
+mkdir -p "$work"
+chmod 700 "$work"
+[[ ! -e ops/terraform/terraform.tfstate ]] || { echo "Review existing module state before proceeding."; exit 1; }
+oci session validate
+oci iam availability-domain list --query 'data[].name' > "$work/domains.json"
+python3 - <<'PY'
+import configparser,ipaddress,json,os,pathlib,subprocess
+w=pathlib.Path(os.environ['work'])
+c=configparser.ConfigParser()
+c.read(pathlib.Path.home()/'.oci/config')
+profile=c['CAREFLOW']
+if profile['region']!='uk-london-1': raise SystemExit('Expected London profile')
+domain=os.environ.get('CAREFLOW_LONDON_AD','1')
+if domain not in ('1','2','3'): raise SystemExit('Choose London domain 1, 2 or 3')
+ad=next(d for d in json.loads((w/'domains.json').read_text()) if d.endswith(':UK-LONDON-1-AD-'+domain))
+ip=ipaddress.IPv4Address((w/'ip').read_text().strip())
+if not ip.is_global or ip.is_multicast: raise SystemExit('Expected a public operator IPv4 address')
+key=pathlib.Path.home()/'.ssh/careflow_london'
+pub=key.with_suffix('.pub').read_text().strip()
+if subprocess.check_output(['ssh-keygen','-y','-f',str(key)],text=True).strip()!=pub:
+ raise SystemExit('SSH key mismatch')
+lab=dict(tenancy_id=profile['tenancy'],compartment_id='create',region=profile['region'],availability_domain=ad,admin_cidr=f'{ip}/32',ssh_public_key=pub)
+(w/'london.tfvars.json').write_text(json.dumps(dict(lab=lab)))
+PY
+plan=$(mktemp -d "$work/run.XXXXXXXX")
+echo "Private plan folder: $plan"
+ops/.state/bin/terraform -chdir=ops/terraform plan -input=false -no-color \
+  -state="$work/terraform.tfstate" -var-file="$work/london.tfvars.json" \
+  -out="$plan/london.tfplan" > "$plan/plan.txt" 2> "$plan/errors.txt" || {
+  grep -E '^Error:' "$plan/errors.txt" | cut -c1-100
+  exit 1
+}
+grep -E 'will be created|^Plan:|No changes' "$plan/plan.txt"

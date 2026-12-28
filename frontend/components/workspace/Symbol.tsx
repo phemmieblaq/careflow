@@ -1,4 +1,5 @@
 const paths = {
+  Shift: "M5 5h14v16H5zM9 3h6v4H9zM8 13l3 3 5-6",
   Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   Patients:
     "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v2M17 4a4 4 0 0 1 0 8m2 3q3 1 3 5",

@@ -1,0 +1,69 @@
+name: careflow-monitor
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+services:
+  loki:
+    <<: *common
+    image: grafana/loki:3.5.5
+    command: ["-config.file=/etc/loki/careflow.yml"]
+    volumes:
+      - ./loki.yml:/etc/loki/careflow.yml:ro
+      - logs:/tmp
+  alloy:
+    <<: *common
+    image: grafana/alloy:v1.10.2
+    networks: [default, release]
+    command: ["run", "--disable-reporting", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+  probe:
+    <<: *common
+    image: prom/blackbox-exporter:v0.27.0
+    networks: [release]
+    volumes:
+      - ./blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+  prometheus:
+    <<: *common
+    image: prom/prometheus:v3.5.0
+    networks: [default, release]
+    ports: ["127.0.0.1:9090:9090"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+  grafana:
+    <<: *common
+    image: grafana/grafana:12.1.1
+    ports: ["127.0.0.1:3100:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${MONITOR_PASSWORD:?Start with ops/monitor up}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/careflow.json
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/dashboards:ro
+      - grafana:/var/lib/grafana
+networks:
+  release:
+    external: true
+    name: careflow-release_default
+volumes:
+  logs:
+  metrics:
+  grafana:

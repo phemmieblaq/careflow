@@ -81,25 +81,25 @@
   align-content: start;
 }
 .ward-app .spread,
-.demo-bar,
+.ward-status,
 .actions,
 .end-actions,
 .segments,
-.demo-bar > div {
+.ward-status > div {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 .ward-app .spread,
-.demo-bar {
+.ward-status {
   justify-content: space-between;
 }
-.demo-bar {
+.ward-status {
   font-size: 14px;
   margin-top: 12px;
 }
-.demo-bar i {
+.ward-status i {
   display: inline-block;
   border-radius: 50%;
   width: 8px;
@@ -107,7 +107,7 @@
   background: var(--mint);
   margin-right: 6px;
 }
-.demo-bar > div,
+.ward-status > div,
 .ward-app .segments {
   gap: 4px;
   padding: 4px;
@@ -124,13 +124,13 @@
   margin: 0;
 }
 .ward-app .segments button,
-.demo-bar a {
+.ward-status a {
   padding: 7px 14px;
   color: #43556a;
   border-radius: 8px;
 }
 .ward-app .segments button[aria-pressed="true"],
-.ward-app .demo-bar a[aria-current] {
+.ward-app .ward-status a[aria-current] {
   background: white;
   color: var(--link);
   box-shadow: 0 1px 4px #082b451a;
@@ -386,7 +386,7 @@
   .ward-app .directory {
     grid-template-columns: 1fr;
   }
-  .ward-app .directory > form {
+  .ward-app .directory > #directory-editor {
     grid-row: 1;
   }
   .ward-app .counters {
@@ -407,13 +407,13 @@
   .ward-app .hca-toolbar {
     margin-top: 6px;
   }
-  .ward-app .demo-bar > div,
+  .ward-app .ward-status > div,
   .ward-app .segments {
     width: 100%;
     justify-content: space-between;
   }
   .ward-app .segments button,
-  .demo-bar a {
+  .ward-status a {
     flex: auto;
     text-align: center;
     min-height: 40px;
@@ -455,10 +455,22 @@
     display: block;
   }
 }
-.ward-app .demo-bar select {
+.ward-app .ward-status select {
   border: 1px solid #c9d5e0;
   border-radius: 10px;
   background: white;
   padding: 8px;
   max-width: 100%;
 }
+
+.ward-app .news-box {
+ background:var(--soft);border-left:5px solid var(--link);border-radius:10px;
+ padding:14px 18px;margin:12px 0;line-height:1.5;overflow-wrap:anywhere;
+}
+.ward-app .news-box[data-level=critical],.ward-app .news-box[data-level=high]{
+ background:#fff1eb;color:#831f14;border-color:#b93321;
+}
+.ward-app .news-box[data-level=critical] strong,.ward-app .news-box[data-level=high] strong,
+.ward-app .news-box[data-level=critical] button,.ward-app .news-box[data-level=high] button{color:inherit}
+.ward-app .news-box .spread{font-size:14px;padding-block:3px}
+.ward-app .news-overview{display:flex;flex-wrap:wrap;gap:8px 20px;padding:14px 16px;margin-bottom:16px;color:var(--link);border:1px solid var(--line);border-radius:12px;background:var(--surface)}

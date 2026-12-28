@@ -255,22 +255,22 @@
   margin: auto;
   padding-inline: clamp(16px, 2.5vw, 44px);
 }
-.workspace .demo-bar {
+.workspace .ward-status {
   margin: 16px 0 22px;
   gap: 8px;
   font-size: 13px;
 }
-.workspace .demo-bar > div,
+.workspace .ward-status > div,
 .workspace .segments,
 .workspace .hca-filters {
   background: var(--soft);
   border-color: var(--line);
 }
-.workspace .demo-bar a,
+.workspace .ward-status a,
 .workspace .segments button {
   color: var(--text);
 }
-.workspace .demo-bar a[aria-current],
+.workspace .ward-status a[aria-current],
 .workspace .segments button[aria-pressed="true"],
 .workspace .hca-filters button[aria-pressed="true"] {
   background: var(--surface);
@@ -406,13 +406,13 @@
   filter: brightness(0) invert(1);
 }
 .workspace
-  :is(.stack, .directory, .demo-bar, .ward-dialog, .workspace-overlay)
+  :is(.stack, .directory, .ward-status, .ward-dialog, .workspace-overlay)
   :is(
     input:not([type="checkbox"], [type="range"], [type="search"]),
     select,
     textarea
   ),
-.workspace .demo-bar select {
+.workspace .ward-status select {
   color: var(--ink);
   background: var(--surface);
   border-color: var(--line);
@@ -842,7 +842,7 @@ body:has(.workspace-overlay[open]) {
   .workspace .hca-actions button {
     flex: 1;
   }
-  .workspace .demo-bar {
+  .workspace .ward-status {
     margin: 12px 0;
   }
 }
@@ -865,7 +865,7 @@ body:has(.workspace-overlay[open]) {
   .workspace main {
     padding-inline: 13px;
   }
-  .workspace .demo-bar > div {
+  .workspace .ward-status > div {
     width: 100%;
   }
   .workspace .hca-metric {
@@ -966,7 +966,7 @@ body:has(.workspace-overlay[open]) {
       .text-action,
       .hca-filters button,
       .segments button,
-      .demo-bar a,
+      .ward-status a,
       .hca-queue article button
     ) {
     min-height: 44px;
